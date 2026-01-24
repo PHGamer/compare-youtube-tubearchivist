@@ -1,0 +1,416 @@
+/* Custom styles for YouTube vs TubeArchivist comparison */
+
+.sortable {
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.2s ease;
+}
+
+.sortable:hover {
+    background-color: rgba(0, 0, 0, 0.3) !important;
+    color: white !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+/* Prevent non-sortable table header rows from getting unwanted hover highlighting */
+.table-dark th:not(.sortable):hover {
+    background-color: var(--bs-dark) !important;
+    color: white !important;
+}
+
+.channel-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    margin: 0 auto;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    vertical-align: middle;
+}
+
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 6px;
+    border-radius: 10px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    min-width: 70px;
+    height: 22px;
+}
+
+.status-badge.clickable {
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.status-badge.clickable:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.status-badge-container {
+    position: relative;
+    display: inline-block;
+}
+
+.status-hover-icons {
+    position: fixed;
+    transform: translate(-50%, -100%);
+    display: none;
+    gap: 4px;
+    padding: 6px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    z-index: 9999;
+    white-space: nowrap;
+    margin-top: -8px;
+}
+
+/* Add a bridge area to prevent hover breaking */
+.status-hover-icons::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 12px;
+}
+
+.status-badge-container:hover .status-hover-icons,
+.status-hover-icons:hover {
+    display: flex;
+}
+
+.status-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.youtube-icon {
+    background-color: #ff0000;
+    color: white;
+}
+
+.youtube-icon:hover {
+    background-color: #cc0000;
+    transform: scale(1.1);
+}
+
+.tubearchivist-icon {
+    background-color: #0d6efd;
+    color: white;
+}
+
+.tubearchivist-icon:hover {
+    background-color: #0a58ca;
+    transform: scale(1.1);
+}
+
+.status-youtube {
+    background-color: #ff0000;
+    color: white;
+}
+
+.status-tubearchivist {
+    background-color: #0d6efd;
+    color: white;
+}
+
+.status-both {
+    background-color: #198754;
+    color: white;
+}
+
+.status-none {
+    background-color: #6c757d;
+    color: white;
+}
+
+/* Compact badge styling for video counts */
+.badge {
+    font-size: 0.7rem !important;
+    padding: 3px 6px !important;
+    font-weight: 600 !important;
+    min-width: 35px !important;
+    text-align: center !important;
+}
+    background-color: #6c757d;
+    color: white;
+}
+
+.sync-progress {
+    margin-top: 10px;
+}
+
+.alert-dismissible {
+    animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.table-hover tbody tr:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.btn {
+    transition: all 0.2s ease;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.card {
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    border: 1px solid rgba(0, 0, 0, 0.125);
+}
+
+.card-header {
+    background-color: #f8f9fa;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.125);
+}
+
+.text-youtube {
+    color: #ff0000 !important;
+}
+
+.text-tubearchivist {
+    color: #0d6efd !important;
+}
+
+#selected-count {
+    font-weight: bold;
+    color: #198754;
+}
+
+.form-check-input:checked {
+    background-color: #198754;
+    border-color: #198754;
+}
+
+.spinner-border-sm {
+    width: 1rem;
+    height: 1rem;
+}
+
+.loading-overlay {
+    position: relative;
+}
+
+.loading-overlay::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.8);
+    display: none;
+    z-index: 10;
+}
+
+.loading-overlay.loading::after {
+    display: block;
+}
+
+.loading-spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 11;
+    display: none;
+}
+
+.loading .loading-spinner {
+    display: block;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .table-responsive {
+        font-size: 0.8rem;
+    }
+    
+    .channel-icon {
+        width: 28px !important;
+        height: 28px !important;
+        min-width: 28px !important;
+        min-height: 28px !important;
+        max-width: 28px !important;
+        max-height: 28px !important;
+    }
+    
+    .btn {
+        font-size: 0.8rem;
+        padding: 0.3rem 0.8rem;
+    }
+    
+    .status-badge {
+        font-size: 0.6rem;
+        padding: 2px 4px;
+        min-width: 60px;
+        height: 20px;
+    }
+    
+    .badge {
+        font-size: 0.6rem !important;
+        padding: 2px 4px !important;
+        min-width: 30px !important;
+    }
+    
+    /* Hide some columns on mobile */
+    #channels-table th:nth-child(7),
+    #channels-table td:nth-child(7) {
+        display: none;
+    }
+}
+
+@media (max-width: 576px) {
+    #channels-table th:nth-child(4),
+    #channels-table td:nth-child(4),
+    #channels-table th:nth-child(5),
+    #channels-table td:nth-child(5) {
+        display: none;
+    }
+}
+
+/* Smooth transitions for better UX */
+.table-hover tbody tr {
+    transition: background-color 0.15s ease-in-out;
+}
+
+.btn {
+    transition: all 0.2s ease-in-out;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+/* Loading states */
+.table-loading {
+    opacity: 0.7;
+    pointer-events: none;
+}
+
+.table-loading tbody tr {
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* Enhanced table layout stability - prevent any layout shifts */
+#channels-table {
+    table-layout: fixed !important; /* Force consistent column widths */
+    width: 100% !important;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+/* Define exact column widths for stability */
+#channels-table colgroup {
+    width: 100%;
+}
+
+#channels-table col:nth-child(1) { width: 40px; }   /* Checkbox */
+#channels-table col:nth-child(2) { width: 50px; }   /* Icon */
+#channels-table col:nth-child(3) { width: auto; }   /* Name */
+#channels-table col:nth-child(4) { width: 100px; }  /* YouTube videos */
+#channels-table col:nth-child(5) { width: 120px; }  /* TubeArchivist videos */
+#channels-table col:nth-child(6) { width: 100px; }  /* Status */
+#channels-table col:nth-child(7) { width: 140px; }  /* Last updated */
+
+/* Fixed row heights to prevent jumping */
+#channels-table thead tr {
+    height: 50px;
+}
+
+#channels-table tbody tr {
+    height: 54px !important;
+    vertical-align: middle !important;
+}
+
+/* Cell styling with exact padding */
+#channels-table td,
+#channels-table th {
+    vertical-align: middle !important;
+    padding: 8px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-bottom: 1px solid #dee2e6;
+}
+
+/* Icon cell specific styling */
+#channels-table td:nth-child(2),
+#channels-table th:nth-child(2) {
+    text-align: center !important;
+    padding: 4px !important;
+}
+
+/* Text alignment for specific columns */
+#channels-table td:nth-child(4),
+#channels-table td:nth-child(5),
+#channels-table td:nth-child(6),
+#channels-table th:nth-child(4),
+#channels-table th:nth-child(5),
+#channels-table th:nth-child(6) {
+    text-align: center !important;
+}
+
+/* Channel icon with strict sizing to prevent layout shifts */
+.channel-icon {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    max-width: 36px !important;
+    max-height: 36px !important;
+    display: block !important;
+    margin: 0 auto !important;
+    border-radius: 50% !important;
+    object-fit: cover !important;
+    background-color: #f8f9fa !important;
+    border: 1px solid #dee2e6 !important;
+    vertical-align: middle !important;
+    flex-shrink: 0 !important;
+}
+
+/* Prevent any image loading effects */
+.channel-icon[src=""],
+.channel-icon:not([src]) {
+    background-image: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTgiIGN5PSIxOCIgcj0iMTgiIGZpbGw9IiNlOWVjZWYiLz4KPHBhdGggZD0ibTEyIDlhMyAzIDAgMCAwLTMgMyAzIDMgMCAwIDAgMyAzIDMgMyAwIDAgMCAzLTMgMyAzIDAgMCAwLTMtM3ptMCAyYTEgMSAwIDEgMSAwIDIgMSAxIDAgMCAxIDAtMnptMCAxMGE2IDYgMCAwIDAtNC42NC0yLjcyIDIuNSAyLjUgMCAwIDEgNC42NC0uMjggMi41IDIuNSAwIDAgMSA0LjY0LjI4QTYgNiAwIDAgMCAxMiAyMXoiIGZpbGw9IiM2Yzc1N2QiLz4KPC9zdmc+');
+    background-size: cover;
+    background-position: center;
+}

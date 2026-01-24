@@ -1,0 +1,297 @@
+from flask import Flask, render_template, jsonify, request
+import sqlite3
+import os
+from datetime import datetime
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
+
+app = Flask(__name__)
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key')
+
+# Database configuration
+DATABASE = os.environ.get('DATABASE', 'data/channels.db')
+
+def get_db_connection():
+    # Ensure data directory exists with proper permissions
+    data_dir = os.path.dirname(DATABASE) if os.path.dirname(DATABASE) else '.'
+    os.makedirs(data_dir, exist_ok=True)
+    
+    # Try to ensure writable permissions
+    try:
+        if os.path.exists(data_dir):
+            os.chmod(data_dir, 0o755)
+    except (OSError, PermissionError):
+        pass  # Ignore permission errors, container might handle this
+    
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    """Initialize the database with required tables"""
+    conn = get_db_connection()
+    conn.executescript('''
+        CREATE TABLE IF NOT EXISTS channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_id TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            icon_url TEXT,
+            youtube_video_count INTEGER DEFAULT 0,
+            tubearchivist_video_count INTEGER DEFAULT 0,
+            is_in_youtube BOOLEAN DEFAULT 0,
+            is_in_tubearchivist BOOLEAN DEFAULT 0,
+            last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        
+        CREATE TABLE IF NOT EXISTS sync_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sync_type TEXT NOT NULL,
+            sync_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            success BOOLEAN DEFAULT 1,
+            error_message TEXT
+        );
+        
+        CREATE TABLE IF NOT EXISTS tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            service TEXT NOT NULL UNIQUE,
+            access_token TEXT,
+            refresh_token TEXT,
+            token_expiry TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    ''')
+    conn.commit()
+    conn.close()
+
+@app.route('/')
+def index():
+    """Main page showing channel comparison table"""
+    return render_template('index.html')
+
+@app.route('/api/channels')
+def get_channels():
+    """API endpoint to get channels with filtering"""
+    filter_type = request.args.get('filter', 'all')
+    sort_by = request.args.get('sort', 'name')
+    sort_order = request.args.get('order', 'asc')
+    
+    conn = get_db_connection()
+    
+    # Build query based on filter
+    query = "SELECT * FROM channels WHERE 1=1"
+    if filter_type == 'youtube':
+        query += " AND is_in_youtube = 1 AND is_in_tubearchivist = 0"
+    elif filter_type == 'tubearchivist':
+        query += " AND is_in_tubearchivist = 1 AND is_in_youtube = 0"
+    elif filter_type == 'both':
+        query += " AND is_in_youtube = 1 AND is_in_tubearchivist = 1"
+    
+    print(f"DEBUG: Filter type: {filter_type}, Query: {query}")  # Debug logging
+    
+    # Add sorting
+    valid_sorts = ['name', 'youtube_video_count', 'tubearchivist_video_count']
+    if sort_by in valid_sorts:
+        query += f" ORDER BY {sort_by}"
+        if sort_order.lower() == 'desc':
+            query += " DESC"
+    
+    channels = conn.execute(query).fetchall()
+    conn.close()
+    
+    return jsonify([dict(channel) for channel in channels])
+
+@app.route('/api/auth/status')
+def get_auth_status():
+    """Check YouTube authentication status"""
+    try:
+        from youtube_sync import YouTubeSync
+        yt_sync = YouTubeSync()
+        is_authenticated = yt_sync.is_authenticated()
+        
+        if is_authenticated:
+            return jsonify({
+                'authenticated': True,
+                'message': 'YouTube authentication is valid'
+            })
+        else:
+            return jsonify({
+                'authenticated': False,
+                'message': 'YouTube authentication required'
+            })
+    except Exception as e:
+        return jsonify({
+            'authenticated': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/auth/url')
+def get_auth_url():
+    """Get YouTube OAuth authorization URL"""
+    try:
+        from youtube_sync import YouTubeSync
+        yt_sync = YouTubeSync()
+        auth_url = yt_sync.get_auth_url()
+        
+        return jsonify({
+            'auth_url': auth_url,
+            'message': 'Visit this URL to authorize the application'
+        })
+    except Exception as e:
+        return jsonify({
+            'error': str(e)
+        }), 500
+
+@app.route('/api/auth/code', methods=['POST'])
+def submit_auth_code():
+    """Submit authorization code from OAuth flow"""
+    try:
+        data = request.get_json()
+        auth_code = data.get('code')
+        
+        if not auth_code:
+            return jsonify({
+                'error': 'Authorization code is required'
+            }), 400
+        
+        from youtube_sync import YouTubeSync
+        yt_sync = YouTubeSync()
+        success = yt_sync.authenticate_with_code(auth_code)
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': 'YouTube authentication successful'
+            })
+        else:
+            return jsonify({
+                'error': 'Authentication failed'
+            }), 400
+            
+    except Exception as e:
+        return jsonify({
+            'error': str(e)
+        }), 500
+
+@app.route('/api/sync/youtube', methods=['POST'])
+def sync_youtube():
+    """Sync YouTube subscriptions"""
+    try:
+        from youtube_sync import YouTubeSync
+        
+        sync = YouTubeSync()
+        result = sync.sync_subscriptions()
+        
+        conn = get_db_connection()
+        conn.execute(
+            "INSERT INTO sync_history (sync_type, success, error_message) VALUES (?, ?, ?)",
+            ('youtube', result['success'], result.get('error'))
+        )
+        conn.commit()
+        conn.close()
+        
+        if result['success']:
+            return jsonify({
+                'success': True, 
+                'message': result['message'],
+                'channels_synced': result['channels_synced']
+            })
+        else:
+            return jsonify({'error': result['error']}), 500
+        
+    except Exception as e:
+        conn = get_db_connection()
+        conn.execute(
+            "INSERT INTO sync_history (sync_type, success, error_message) VALUES (?, ?, ?)",
+            ('youtube', False, str(e))
+        )
+        conn.commit()
+        conn.close()
+        
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sync/tubearchivist', methods=['POST'])
+def sync_tubearchivist():
+    """Sync TubeArchivist channels"""
+    try:
+        from tubearchivist_sync import TubeArchivistSync
+        
+        ta_url = os.environ.get('TUBEARCHIVIST_URL', 'http://macro-nas.local:8000')
+        ta_token = os.environ.get('TUBEARCHIVIST_TOKEN')
+        
+        print(f"TubeArchivist sync starting - URL: {ta_url}")
+        print(f"Token configured: {'Yes' if ta_token else 'No'}")
+        
+        if not ta_token:
+            return jsonify({'error': 'TubeArchivist token not configured'}), 400
+        
+        sync = TubeArchivistSync(base_url=ta_url, token=ta_token)
+        result = sync.sync_channels()
+        
+        conn = get_db_connection()
+        conn.execute(
+            "INSERT INTO sync_history (sync_type, success, error_message) VALUES (?, ?, ?)",
+            ('tubearchivist', result['success'], result.get('error'))
+        )
+        conn.commit()
+        conn.close()
+        
+        if result['success']:
+            return jsonify({
+                'success': True, 
+                'message': result['message'],
+                'channels_synced': result['channels_synced']
+            })
+        else:
+            return jsonify({'error': result['error']}), 500
+        
+    except Exception as e:
+        print(f"TubeArchivist sync error: {str(e)}")
+        
+        conn = get_db_connection()
+        conn.execute(
+            "INSERT INTO sync_history (sync_type, success, error_message) VALUES (?, ?, ?)",
+            ('tubearchivist', False, str(e))
+        )
+        conn.commit()
+        conn.close()
+        
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/generate-list', methods=['POST'])
+def generate_channel_list():
+    """Generate channel list for TubeArchivist import"""
+    data = request.get_json()
+    channel_ids = data.get('channel_ids', [])
+    
+    if not channel_ids:
+        return jsonify({'error': 'No channels selected'}), 400
+    
+    conn = get_db_connection()
+    placeholders = ','.join(['?' for _ in channel_ids])
+    query = f"SELECT channel_id, name FROM channels WHERE id IN ({placeholders})"
+    channels = conn.execute(query, channel_ids).fetchall()
+    conn.close()
+    
+    # Generate list in format suitable for TubeArchivist
+    channel_list = [dict(channel) for channel in channels]
+    
+    return jsonify({
+        'channels': channel_list,
+        'formatted_list': '\n'.join([f"https://youtube.com/channel/{ch['channel_id']}" for ch in channel_list])
+    })
+
+if __name__ == '__main__':
+    # Create icons directory for storing channel thumbnails
+    os.makedirs('static/icons', exist_ok=True)
+    
+    # Initialize database
+    init_db()
+    
+    # Run the app
+    app.run(host='0.0.0.0', port=5000, debug=True)
+
+# Initialize database when module is imported (for gunicorn)
+init_db()
