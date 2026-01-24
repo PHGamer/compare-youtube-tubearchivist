@@ -11,7 +11,7 @@ token="0f254b2e37a4df47b00e9bb851e47bce05c5b65f"
 
 # Build curl command
 curl_cmd="curl -s"
-curl_cmd="$curl_cmd -H 'Host: macro-nas.local:8000'"
+curl_cmd="$curl_cmd -H 'Host: localhost:8000'"
 curl_cmd="$curl_cmd -H 'Authorization: Token $token'"
 curl_cmd="$curl_cmd -H 'Accept: application/json'"
 curl_cmd="$curl_cmd -H 'Content-Type: application/json'"

@@ -46,7 +46,7 @@ try {
             $requestMessage.RequestUri = $targetUrl
             
             # Add required headers
-            $requestMessage.Headers.Add("Host", "macro-nas.local:8000")
+            $requestMessage.Headers.Add("Host", "localhost:8000")
             $requestMessage.Headers.Add("Authorization", "Token 0f254b2e37a4df47b00e9bb851e47bce05c5b65f")
             
             # Copy request body if present

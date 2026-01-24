@@ -23,7 +23,7 @@ A web application that synchronizes and compares your YouTube subscriptions with
 2. **Configure environment variables** in `.env`:
    ```env
    TUBEARCHIVIST_TOKEN=your_tubearchivist_token_here
-   TUBEARCHIVIST_URL=http://macro-nas.local:8000
+   TUBEARCHIVIST_URL=http://localhost:8000
    YOUTUBE_API_KEY=your_youtube_api_key_here
    SECRET_KEY=your_secret_key_here
    ```
@@ -84,7 +84,7 @@ A web application that synchronizes and compares your YouTube subscriptions with
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `TUBEARCHIVIST_TOKEN` | API token from TubeArchivist | Required |
-| `TUBEARCHIVIST_URL` | TubeArchivist instance URL | `http://macro-nas.local:8000` |
+| `TUBEARCHIVIST_URL` | TubeArchivist instance URL | `http://localhost:8000` |
 | `YOUTUBE_API_KEY` | YouTube Data API key | Required |
 | `SECRET_KEY` | Flask secret key | `dev-secret-key` |
 | `DATABASE` | SQLite database path | `channels.db` |
@@ -188,7 +188,7 @@ docker run -d \
   -v $(pwd)/static/icons:/app/static/icons \
   -v $(pwd)/credentials.json:/app/credentials.json:ro \
   -e TUBEARCHIVIST_TOKEN=your_token \
-  -e TUBEARCHIVIST_URL=http://macro-nas.local:8000 \
+  -e TUBEARCHIVIST_URL=http://localhost:8000 \
   --name compare-yt-ta \
   compare-yt-ta
 ```

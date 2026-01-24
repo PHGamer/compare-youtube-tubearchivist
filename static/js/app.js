@@ -83,7 +83,26 @@ class ChannelComparisonApp {
         if (service === 'youtube') {
             url = `https://www.youtube.com/channel/${channelId}`;
         } else if (service === 'tubearchivist') {
-            url = `http://macro-nas.local:8000/channel/${channelId}/`;
+            // Use a placeholder that will be replaced by actual configured URL
+            url = `http://localhost:8000/channel/${channelId}/`;
+            
+            // Try to get the actual configured URL from settings
+            fetch('/api/settings')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success && data.settings.tubearchivist_url) {
+                        const baseUrl = data.settings.tubearchivist_url;
+                        url = `${baseUrl}/channel/${channelId}/`;
+                        window.open(url, '_blank');
+                    } else {
+                        window.open(url, '_blank');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error getting settings:', error);
+                    window.open(url, '_blank');
+                });
+            return; // Exit early since we're handling the window.open in the fetch
         } else {
             console.error('Unknown service:', service);
             return;

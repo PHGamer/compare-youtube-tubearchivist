@@ -35,7 +35,7 @@ class TubeArchivistProxy(http.server.BaseHTTPRequestHandler):
             
             # Prepare headers - always include Host and Authorization
             headers = {
-                'Host': 'macro-nas.local:8000',
+                'Host': 'localhost:8000',
                 'Authorization': f'Token {self.TUBEARCHIVIST_TOKEN}',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'

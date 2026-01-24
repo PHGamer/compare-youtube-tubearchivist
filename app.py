@@ -29,6 +29,28 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+def get_config_value(key, default=None):
+    """Get configuration value from database, fallback to environment variable, then default"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute('SELECT value FROM config WHERE key = ?', (key,))
+        result = cursor.fetchone()
+        conn.close()
+        if result:
+            return result[0]
+    except:
+        pass
+    return os.environ.get(key.upper(), default)
+
+def set_config_value(key, value):
+    """Set configuration value in database"""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)', (key, value))
+    conn.commit()
+    conn.close()
+
 def init_db():
     """Initialize the database with required tables"""
     conn = get_db_connection()
@@ -62,7 +84,28 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        
+        CREATE TABLE IF NOT EXISTS config (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
     ''')
+    
+    # Initialize default config values
+    cursor = conn.cursor()
+    defaults = {
+        'tubearchivist_url': 'http://localhost:8000',
+        'tubearchivist_host': 'localhost',
+        'tubearchivist_token': ''
+    }
+    
+    for key, default_value in defaults.items():
+        cursor.execute('SELECT key FROM config WHERE key = ?', (key,))
+        if not cursor.fetchone():
+            cursor.execute('INSERT INTO config (key, value) VALUES (?, ?)', (key, default_value))
+    
     conn.commit()
     conn.close()
 
@@ -218,14 +261,14 @@ def sync_tubearchivist():
     try:
         from tubearchivist_sync import TubeArchivistSync
         
-        ta_url = os.environ.get('TUBEARCHIVIST_URL', 'http://macro-nas.local:8000')
-        ta_token = os.environ.get('TUBEARCHIVIST_TOKEN')
+        ta_url = get_config_value('tubearchivist_url', 'http://localhost:8000')
+        ta_token = get_config_value('tubearchivist_token', os.environ.get('TUBEARCHIVIST_TOKEN', ''))
         
         print(f"TubeArchivist sync starting - URL: {ta_url}")
         print(f"Token configured: {'Yes' if ta_token else 'No'}")
         
         if not ta_token:
-            return jsonify({'error': 'TubeArchivist token not configured'}), 400
+            return jsonify({'error': 'TubeArchivist token not configured. Please set it in Settings.'}), 400
         
         sync = TubeArchivistSync(base_url=ta_url, token=ta_token)
         result = sync.sync_channels()
@@ -282,6 +325,39 @@ def generate_channel_list():
         'channels': channel_list,
         'formatted_list': '\n'.join([f"https://youtube.com/channel/{ch['channel_id']}" for ch in channel_list])
     })
+
+@app.route('/api/settings', methods=['GET'])
+def get_settings():
+    """Get current configuration settings"""
+    try:
+        settings = {
+            'tubearchivist_url': get_config_value('tubearchivist_url', 'http://localhost:8000'),
+            'tubearchivist_host': get_config_value('tubearchivist_host', 'localhost'),
+            'tubearchivist_token': get_config_value('tubearchivist_token', '')
+        }
+        return jsonify({"success": True, "settings": settings})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/api/settings', methods=['POST'])
+def update_settings():
+    """Update configuration settings"""
+    try:
+        data = request.json or {}
+        
+        # Update each setting
+        for key in ['tubearchivist_url', 'tubearchivist_host', 'tubearchivist_token']:
+            if key in data:
+                set_config_value(key, data[key])
+        
+        return jsonify({"success": True, "message": "Settings updated successfully"})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/settings')
+def settings_page():
+    """Settings page"""
+    return render_template('settings.html')
 
 if __name__ == '__main__':
     # Create icons directory for storing channel thumbnails

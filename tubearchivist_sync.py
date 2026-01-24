@@ -8,7 +8,7 @@ from datetime import datetime
 from services import DatabaseManager
 
 class TubeArchivistSync:
-    def __init__(self, base_url='http://macro-nas.local:8000', token=None):
+    def __init__(self, base_url='http://localhost:8000', token=None):
         self.base_url = base_url.rstrip('/')
         self.token = token
         self.db = DatabaseManager()
@@ -16,8 +16,10 @@ class TubeArchivistSync:
         if not self.token:
             raise ValueError("TubeArchivist token is required")
         
-        # Determine hostname for Host header based on URL (no port in Host header)
-        host_header = 'macro-nas.local'
+        # Extract hostname from URL for Host header
+        from urllib.parse import urlparse
+        parsed_url = urlparse(base_url)
+        host_header = parsed_url.netloc.split(':')[0] if parsed_url.netloc else 'localhost'
         
         self.headers = {
             'Authorization': f'Token {self.token}',

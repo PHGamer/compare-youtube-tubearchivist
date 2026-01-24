@@ -19,8 +19,9 @@ services:
     restart: unless-stopped
     networks:
       - app-network
-    extra_hosts:
-      - "macro-nas.local:172.18.9.33"
+    # extra_hosts can be configured via web interface if needed
+    # extra_hosts:
+    #   - "your-tubearchivist-host:IP_ADDRESS"
 
 networks:
   app-network:
