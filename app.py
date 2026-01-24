@@ -135,7 +135,7 @@ def get_channels():
     print(f"DEBUG: Filter type: {filter_type}, Query: {query}")  # Debug logging
     
     # Add sorting
-    valid_sorts = ['name', 'youtube_video_count', 'tubearchivist_video_count']
+    valid_sorts = ['name', 'youtube_video_count', 'tubearchivist_video_count', 'last_updated']
     if sort_by in valid_sorts:
         query += f" ORDER BY {sort_by}"
         if sort_order.lower() == 'desc':
@@ -263,14 +263,16 @@ def sync_tubearchivist():
         
         ta_url = get_config_value('tubearchivist_url', 'http://localhost:8000')
         ta_token = get_config_value('tubearchivist_token', os.environ.get('TUBEARCHIVIST_TOKEN', ''))
+        ta_host = get_config_value('tubearchivist_host', 'localhost')
         
         print(f"TubeArchivist sync starting - URL: {ta_url}")
+        print(f"Host header: {ta_host}")
         print(f"Token configured: {'Yes' if ta_token else 'No'}")
         
         if not ta_token:
             return jsonify({'error': 'TubeArchivist token not configured. Please set it in Settings.'}), 400
         
-        sync = TubeArchivistSync(base_url=ta_url, token=ta_token)
+        sync = TubeArchivistSync(base_url=ta_url, token=ta_token, host_header=ta_host)
         result = sync.sync_channels()
         
         conn = get_db_connection()
@@ -353,7 +355,72 @@ def update_settings():
         return jsonify({"success": True, "message": "Settings updated successfully"})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+@app.route('/api/youtube/account-info')
+def get_youtube_account_info():
+    """Get current YouTube account information"""
+    try:
+        from youtube_sync import YouTubeSync
+        yt_sync = YouTubeSync()
+        
+        if not yt_sync.authenticate():
+            return jsonify({
+                'authenticated': False,
+                'message': 'Not authenticated'
+            })
+        
+        service = yt_sync.service
+        request_obj = service.channels().list(
+            part='snippet,statistics',
+            mine=True
+        )
+        response = request_obj.execute()
+        
+        if response.get('items'):
+            channel = response['items'][0]
+            snippet = channel['snippet']
+            stats = channel.get('statistics', {})
+            
+            return jsonify({
+                'authenticated': True,
+                'channel': {
+                    'title': snippet['title'],
+                    'handle': snippet.get('customUrl', 'N/A'),
+                    'subscriber_count': stats.get('subscriberCount', 'N/A'),
+                    'channel_id': channel['id']
+                }
+            })
+        else:
+            return jsonify({
+                'authenticated': True,
+                'channel': None,
+                'message': 'No channel found'
+            })
+            
+    except Exception as e:
+        return jsonify({
+            'authenticated': False,
+            'error': str(e)
+        }), 500
 
+@app.route('/api/youtube/clear-auth', methods=['POST'])
+def clear_youtube_auth():
+    """Clear YouTube authentication to force re-authentication"""
+    try:
+        conn = get_db_connection()
+        conn.execute("DELETE FROM tokens WHERE service = 'youtube'")
+        conn.commit()
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'message': 'YouTube authentication cleared. You can now re-authenticate with a different account.'
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 @app.route('/settings')
 def settings_page():
     """Settings page"""

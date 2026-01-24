@@ -8,7 +8,7 @@ from datetime import datetime
 from services import DatabaseManager
 
 class TubeArchivistSync:
-    def __init__(self, base_url='http://localhost:8000', token=None):
+    def __init__(self, base_url='http://localhost:8000', token=None, host_header=None):
         self.base_url = base_url.rstrip('/')
         self.token = token
         self.db = DatabaseManager()
@@ -16,15 +16,18 @@ class TubeArchivistSync:
         if not self.token:
             raise ValueError("TubeArchivist token is required")
         
-        # Extract hostname from URL for Host header
-        from urllib.parse import urlparse
-        parsed_url = urlparse(base_url)
-        host_header = parsed_url.netloc.split(':')[0] if parsed_url.netloc else 'localhost'
+        # Use provided host header, or extract from URL if not provided
+        if host_header:
+            final_host_header = host_header
+        else:
+            from urllib.parse import urlparse
+            parsed_url = urlparse(base_url)
+            final_host_header = parsed_url.netloc.split(':')[0] if parsed_url.netloc else 'localhost'
         
         self.headers = {
             'Authorization': f'Token {self.token}',
             'Content-Type': 'application/json',
-            'Host': host_header
+            'Host': final_host_header
         }
     
     def test_connection(self):

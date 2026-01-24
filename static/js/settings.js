@@ -4,6 +4,7 @@ class SettingsManager {
     constructor() {
         this.initializeEventListeners();
         this.loadSettings();
+        this.loadYouTubeAccountInfo();
     }
 
     initializeEventListeners() {
@@ -18,6 +19,10 @@ class SettingsManager {
 
         document.getElementById('load-defaults').addEventListener('click', () => {
             this.loadSettings();
+        });
+
+        document.getElementById('clear-youtube-auth').addEventListener('click', () => {
+            this.switchYouTubeAccount();
         });
     }
 
@@ -138,6 +143,93 @@ class SettingsManager {
                 alertDiv.remove();
             }
         }, 5000);
+    }
+
+    async loadYouTubeAccountInfo() {
+        const statusDiv = document.getElementById('youtube-auth-status');
+        const clearButton = document.getElementById('clear-youtube-auth');
+        
+        try {
+            const response = await fetch('/api/youtube/account-info');
+            const data = await response.json();
+            
+            if (data.authenticated && data.channel) {
+                const channel = data.channel;
+                statusDiv.innerHTML = `
+                    <div class="d-flex align-items-center">
+                        <div class="me-3">
+                            <i class="bi bi-check-circle-fill text-success fs-4"></i>
+                        </div>
+                        <div>
+                            <h6 class="mb-1">Authenticated as: ${channel.title}</h6>
+                            <p class="text-muted mb-0">
+                                <i class="bi bi-at"></i> ${channel.handle} 
+                                <span class="mx-2">•</span>
+                                <i class="bi bi-people"></i> ${channel.subscriber_count} subscribers
+                            </p>
+                        </div>
+                    </div>
+                `;
+                clearButton.disabled = false;
+            } else {
+                statusDiv.innerHTML = `
+                    <div class="d-flex align-items-center">
+                        <div class="me-3">
+                            <i class="bi bi-exclamation-circle-fill text-warning fs-4"></i>
+                        </div>
+                        <div>
+                            <h6 class="mb-1">Not Authenticated</h6>
+                            <p class="text-muted mb-0">YouTube authentication required for syncing subscriptions</p>
+                        </div>
+                    </div>
+                `;
+                clearButton.disabled = true;
+            }
+        } catch (error) {
+            statusDiv.innerHTML = `
+                <div class="d-flex align-items-center">
+                    <div class="me-3">
+                        <i class="bi bi-x-circle-fill text-danger fs-4"></i>
+                    </div>
+                    <div>
+                        <h6 class="mb-1">Error Loading Account Info</h6>
+                        <p class="text-muted mb-0">${error.message}</p>
+                    </div>
+                </div>
+            `;
+            clearButton.disabled = true;
+        }
+    }
+
+    async switchYouTubeAccount() {
+        const clearButton = document.getElementById('clear-youtube-auth');
+        const originalText = clearButton.innerHTML;
+        
+        if (!confirm('This will clear your current YouTube authentication and require you to sign in again. Continue?')) {
+            return;
+        }
+        
+        try {
+            clearButton.innerHTML = '<i class="bi bi-hourglass-split"></i> Clearing...';
+            clearButton.disabled = true;
+            
+            const response = await fetch('/api/youtube/clear-auth', {
+                method: 'POST'
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                this.showAlert('YouTube authentication cleared. You can now authenticate with a different account.', 'success');
+                this.loadYouTubeAccountInfo(); // Refresh the display
+            } else {
+                this.showAlert('Failed to clear authentication: ' + data.error, 'danger');
+            }
+        } catch (error) {
+            this.showAlert('Error clearing authentication: ' + error.message, 'danger');
+        } finally {
+            clearButton.innerHTML = originalText;
+        }
     }
 }
 

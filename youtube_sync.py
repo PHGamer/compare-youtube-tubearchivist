@@ -247,10 +247,59 @@ class YouTubeSync:
             print("Fetching channel statistics...")
             stats = self.get_channel_stats(channel_ids)
             
-            # Reset YouTube flags in database
-            self.db.reset_source_flags('youtube')
+            # Get list of channels currently marked as YouTube subscriptions
+            conn = self.db.get_connection()
+            current_youtube_channels = conn.execute(
+                "SELECT channel_id, last_updated FROM channels WHERE is_in_youtube = 1"
+            ).fetchall()
+            current_youtube_ids = {row[0] for row in current_youtube_channels}
+            conn.close()
             
-            # Update database with subscription data
+            # Get IDs from API results
+            api_youtube_ids = {sub['channel_id'] for sub in subscriptions}
+            
+            # Find channels that were previously marked but not found in API
+            potentially_unsubscribed = current_youtube_ids - api_youtube_ids
+            
+            # Identify channels to preserve (recently active)
+            channels_to_preserve = set()
+            if potentially_unsubscribed:
+                print(f"Warning: {len(potentially_unsubscribed)} channels not found in API results.")
+                conn = self.db.get_connection()
+                recent_threshold = "datetime('now', '-7 days')"
+                
+                for channel_id in potentially_unsubscribed:
+                    # Check if channel was recently updated or exists in TubeArchivist
+                    result = conn.execute(
+                        f"SELECT name, is_in_tubearchivist FROM channels WHERE channel_id = ? AND (last_updated > {recent_threshold} OR is_in_tubearchivist = 1)",
+                        (channel_id,)
+                    ).fetchone()
+                    
+                    if result:
+                        channels_to_preserve.add(channel_id)
+                        print(f"Preserving channel: {result[0]} ({channel_id})")
+                
+                conn.close()
+                print(f"Preserving {len(channels_to_preserve)} channels from API inconsistencies")
+            
+            # Only reset YouTube flags for channels that are NOT being preserved
+            conn = self.db.get_connection()
+            try:
+                if channels_to_preserve:
+                    # Reset only non-preserved channels
+                    placeholders = ','.join('?' * len(channels_to_preserve))
+                    conn.execute(
+                        f"UPDATE channels SET is_in_youtube = 0 WHERE is_in_youtube = 1 AND channel_id NOT IN ({placeholders})",
+                        list(channels_to_preserve)
+                    )
+                else:
+                    # Reset all if nothing to preserve
+                    conn.execute("UPDATE channels SET is_in_youtube = 0")
+                conn.commit()
+            finally:
+                conn.close()
+            
+            # Update database with subscription data from API
             print("Updating database...")
             for subscription in subscriptions:
                 channel_id = subscription['channel_id']
