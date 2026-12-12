@@ -9,12 +9,26 @@ class ChannelComparisonApp {
         this.pageSize = 50;
         this.pageOffset = 0;
         this.totalChannels = 0;
+        this.channelListMode = 'paginated';
         
         // Static default icon data URL
         this.defaultIconUrl = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMjAiIGZpbGw9IiNlOWVjZWYiLz4KPHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeD0iOCIgeT0iOCI+CjxwYXRoIGQ9Im0xMiAyYTUgNSAwIDAgMC01IDUgNSA1IDAgMCAwIDUgNSA1IDUgMCAwIDAgNS01IDUgNSAwIDAgMC01LTV6bTAgM2EyIDIgMCAxIDEgMCA0IDIgMiAwIDAgMSAwLTR6bTAgMTZhOS45NiA5Ljk2IDAgMCAwLTcuNzQtNC4xNSA0IDQgMCAwIDEgNy43NC0uNDUgNCA0IDAgMCAxIDcuNzQuNDVBOS45NiA5Ljk2IDAgMCAwIDEyIDIxeiIgZmlsbD0iIzZjNzU3ZCIvPgo8L3N2Zz4KPC9zdmc+';
         
         this.initializeEventListeners();
-        this.loadChannels();
+        this.loadChannelListMode();
+    }
+
+    async loadChannelListMode() {
+        try {
+            const response = await fetch('/api/settings');
+            const data = await response.json();
+            if (data.success) {
+                this.channelListMode = data.settings.channel_list_mode || 'paginated';
+            }
+        } catch (error) {
+            console.warn('Could not load channel list mode:', error);
+        }
+        await this.loadChannels();
     }
     
     initializeEventListeners() {
@@ -189,8 +203,8 @@ class ChannelComparisonApp {
                 filter: this.currentFilter,
                 sort: this.currentSort.field,
                 order: this.currentSort.order,
-                limit: this.pageSize,
-                offset: this.pageOffset
+                limit: this.channelListMode === 'full' ? '0' : this.pageSize,
+                offset: this.channelListMode === 'full' ? '0' : this.pageOffset
             });
             const response = await fetch(`/api/channels?${params}`);
             const result = await response.json();
@@ -445,6 +459,13 @@ class ChannelComparisonApp {
     }
     
     renderPagination() {
+        const pagination = document.getElementById('channels-pagination');
+        if (this.channelListMode !== 'paginated') {
+            pagination.hidden = true;
+            return;
+        }
+
+        pagination.hidden = false;
         const start = this.totalChannels === 0 ? 0 : this.pageOffset + 1;
         const end = Math.min(this.pageOffset + this.pageSize, this.totalChannels);
         document.getElementById('page-status').textContent = `${start}-${end} of ${this.totalChannels}`;

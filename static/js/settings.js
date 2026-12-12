@@ -36,6 +36,7 @@ class SettingsManager {
                 document.getElementById('tubearchivist-url').value = settings.tubearchivist_url || '';
                 document.getElementById('tubearchivist-host').value = settings.tubearchivist_host || '';
                 document.getElementById('tubearchivist-token').value = settings.tubearchivist_token || '';
+                document.getElementById('channel-pagination').checked = (settings.channel_list_mode || 'paginated') === 'paginated';
                 
                 this.showAlert('Settings loaded successfully', 'success');
             } else {
@@ -56,6 +57,7 @@ class SettingsManager {
 
             const formData = new FormData(document.getElementById('settings-form'));
             const settings = Object.fromEntries(formData.entries());
+            settings.channel_list_mode = document.getElementById('channel-pagination').checked ? 'paginated' : 'full';
 
             const response = await fetch('/api/settings', {
                 method: 'POST',
@@ -91,6 +93,7 @@ class SettingsManager {
             // First save current settings
             const formData = new FormData(document.getElementById('settings-form'));
             const settings = Object.fromEntries(formData.entries());
+            settings.channel_list_mode = document.getElementById('channel-pagination').checked ? 'paginated' : 'full';
 
             await fetch('/api/settings', {
                 method: 'POST',

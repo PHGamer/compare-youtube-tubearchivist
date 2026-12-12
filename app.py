@@ -98,7 +98,8 @@ def init_db():
     defaults = {
         'tubearchivist_url': 'http://localhost:8000',
         'tubearchivist_host': 'localhost',
-        'tubearchivist_token': ''
+        'tubearchivist_token': '',
+        'channel_list_mode': 'paginated'
     }
     
     for key, default_value in defaults.items():
@@ -142,9 +143,14 @@ def get_channels():
     if sort_order.lower() == 'desc':
         query += " DESC"
 
-    limit = min(max(request.args.get('limit', type=int, default=50), 1), 200)
-    offset = max(request.args.get('offset', type=int, default=0), 0)
-    channels = conn.execute(query + " LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+    if request.args.get('limit') == '0':
+        limit = 0
+        offset = 0
+        channels = conn.execute(query).fetchall()
+    else:
+        limit = min(max(request.args.get('limit', type=int, default=50), 1), 200)
+        offset = max(request.args.get('offset', type=int, default=0), 0)
+        channels = conn.execute(query + " LIMIT ? OFFSET ?", (limit, offset)).fetchall()
     conn.close()
 
     return jsonify({
@@ -371,7 +377,8 @@ def get_settings():
         settings = {
             'tubearchivist_url': get_config_value('tubearchivist_url', 'http://localhost:8000'),
             'tubearchivist_host': get_config_value('tubearchivist_host', 'localhost'),
-            'tubearchivist_token': get_config_value('tubearchivist_token', '')
+            'tubearchivist_token': get_config_value('tubearchivist_token', ''),
+            'channel_list_mode': get_config_value('channel_list_mode', 'paginated')
         }
         return jsonify({"success": True, "settings": settings})
     except Exception as e:
@@ -387,6 +394,9 @@ def update_settings():
         for key in ['tubearchivist_url', 'tubearchivist_host', 'tubearchivist_token']:
             if key in data:
                 set_config_value(key, data[key])
+
+        if data.get('channel_list_mode') in ('paginated', 'full'):
+            set_config_value('channel_list_mode', data['channel_list_mode'])
         
         return jsonify({"success": True, "message": "Settings updated successfully"})
     except Exception as e:
