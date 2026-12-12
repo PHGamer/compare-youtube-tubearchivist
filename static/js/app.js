@@ -30,6 +30,17 @@ class ChannelComparisonApp {
         } catch (error) {
             console.warn('Could not load channel list mode:', error);
         }
+
+        try {
+            const instancesResponse = await fetch('/api/tubearchivist/instances');
+            const instances = await instancesResponse.json();
+            const hasEnabledInstance = instances.some(instance => instance.enabled);
+            document.getElementById('sync-tubearchivist').disabled = !hasEnabledInstance;
+            document.getElementById('sync-both').disabled = !hasEnabledInstance;
+        } catch (error) {
+            console.warn('Could not load TubeArchivist instances:', error);
+        }
+
         await this.loadChannels();
     }
     
@@ -109,9 +120,10 @@ class ChannelComparisonApp {
                 const target = e.target.closest('.status-badge.clickable, .status-icon');
                 const service = target.dataset.service;
                 const channelId = target.dataset.channelId;
+                const publicUrl = target.dataset.publicUrl;
                 
                 if (service && channelId) {
-                    this.openChannelLink(service, channelId);
+                    this.openChannelLink(service, channelId, publicUrl);
                 }
             }
         });
@@ -132,32 +144,16 @@ class ChannelComparisonApp {
         }, true);
     }
     
-    openChannelLink(service, channelId) {
+    openChannelLink(service, channelId, publicUrl) {
         let url;
         
         if (service === 'youtube') {
             url = `https://www.youtube.com/channel/${channelId}`;
         } else if (service === 'tubearchivist') {
-            // Use a placeholder that will be replaced by actual configured URL
-            url = `http://localhost:8000/channel/${channelId}/`;
-            
-            // Try to get the actual configured URL from settings
-            fetch('/api/settings')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.settings.tubearchivist_url) {
-                        const baseUrl = data.settings.tubearchivist_url;
-                        url = `${baseUrl}/channel/${channelId}/`;
-                        window.open(url, '_blank');
-                    } else {
-                        window.open(url, '_blank');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error getting settings:', error);
-                    window.open(url, '_blank');
-                });
-            return; // Exit early since we're handling the window.open in the fetch
+            // Use the instance public URL directly
+            url = publicUrl ? `${publicUrl.replace(/\/$/, '')}/channel/${channelId}/` : `http://localhost:8000/channel/${channelId}/`;
+            window.open(url, '_blank');
+            return; // Exit early since we're handling the window.open directly
         } else {
             console.error('Unknown service:', service);
             return;
@@ -313,27 +309,47 @@ class ChannelComparisonApp {
     getStatusBadge(channel) {
         const inYouTube = channel.is_in_youtube;
         const inTubeArchivist = channel.is_in_tubearchivist;
-        
+        const taInstances = channel.tubearchivist_instances || [];
+
+        const tubeIcons = taInstances.length > 0
+            ? taInstances.map(instance => `
+                <span class="status-icon tubearchivist-icon"
+                      data-service="tubearchivist"
+                      data-channel-id="${channel.channel_id}"
+                      data-public-url="${this.escapeHtml(instance.public_url || '')}"
+                      title="Open in ${this.escapeHtml(instance.name)}">
+                    <i class="bi bi-server"></i>
+                </span>
+            `).join('')
+            : `<span class="status-icon tubearchivist-icon" data-service="tubearchivist" data-channel-id="${channel.channel_id}" title="Open in TubeArchivist">
+                    <i class="bi bi-server"></i>
+               </span>`;
+
         if (inYouTube && inTubeArchivist) {
             return `
                 <div class="status-badge-container">
-                    <span class="status-badge status-both clickable" data-channel-id="${channel.channel_id}">
+                    <span class="status-badge status-both">
                         <i class="bi bi-check-circle"></i> Both
                     </span>
                     <div class="status-hover-icons">
                         <span class="status-icon youtube-icon" data-service="youtube" data-channel-id="${channel.channel_id}" title="Open in YouTube">
                             <i class="bi bi-youtube"></i>
                         </span>
-                        <span class="status-icon tubearchivist-icon" data-service="tubearchivist" data-channel-id="${channel.channel_id}" title="Open in TubeArchivist">
-                            <i class="bi bi-server"></i>
-                        </span>
+                        ${tubeIcons}
                     </div>
                 </div>
             `;
         } else if (inYouTube) {
             return `<span class="status-badge status-youtube clickable" data-service="youtube" data-channel-id="${channel.channel_id}" title="Open in YouTube"><i class="bi bi-youtube"></i> YouTube</span>`;
         } else if (inTubeArchivist) {
-            return `<span class="status-badge status-tubearchivist clickable" data-service="tubearchivist" data-channel-id="${channel.channel_id}" title="Open in TubeArchivist"><i class="bi bi-server"></i> TubeArchivist</span>`;
+            return `
+                <div class="status-badge-container">
+                    <span class="status-badge status-tubearchivist">
+                        <i class="bi bi-server"></i> TubeArchivist
+                    </span>
+                    <div class="status-hover-icons">${tubeIcons}</div>
+                </div>
+            `;
         } else {
             return '<span class="status-badge status-none"><i class="bi bi-question-circle"></i> Unknown</span>';
         }
@@ -492,7 +508,7 @@ class ChannelComparisonApp {
     
     renderPagination() {
         const pagination = document.getElementById('channels-pagination');
-        if (this.channelListMode !== 'paginated') {
+        if this.channelListMode !== 'paginated') {
             pagination.hidden = true;
             return;
         }

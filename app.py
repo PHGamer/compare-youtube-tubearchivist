@@ -96,6 +96,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             url TEXT NOT NULL,
+            public_url TEXT,
             host_header TEXT,
             token TEXT NOT NULL,
             enabled BOOLEAN DEFAULT 1,
@@ -143,9 +144,25 @@ def init_db():
         token = token_row[0] if token_row else os.environ.get('TUBEARCHIVIST_TOKEN', '')
         if token:
             cursor.execute("""
-                INSERT INTO tubearchivist_instances (name, url, host_header, token, enabled)
-                VALUES ('TubeArchivist', ?, ?, ?, 1)
+                INSERT INTO tubearchivist_instances (name, url, public_url, host_header, token, enabled)
+                VALUES ('TubeArchivist', ?, 'http://macro-nas.local:8000', ?, ?, 1)
             """, (url, host, token))
+
+    conn.commit()
+
+    # Migrate existing instance rows to include a public browser URL.
+    instance_columns = {row[1] for row in cursor.execute("PRAGMA table_info(tubearchivist_instances)")}
+    if 'public_url' not in instance_columns:
+        cursor.execute("ALTER TABLE tubearchivist_instances ADD COLUMN public_url TEXT")
+
+    for row in cursor.execute("SELECT id, name, url, public_url FROM tubearchivist_instances"):
+        public_url = row[3]
+        if not public_url:
+            if 'ext1' in (row[1] or '').lower():
+                public_url = 'http://macro-nas-ext1.local:8000'
+            else:
+                public_url = 'http://macro-nas.local:8000'
+        cursor.execute("UPDATE tubearchivist_instances SET public_url = ? WHERE id = ?", (public_url.rstrip('/'), row[0]))
 
     conn.commit()
     conn.close()
@@ -223,10 +240,35 @@ def get_channels():
         limit = min(max(request.args.get('limit', type=int, default=50), 1), 200)
         offset = max(request.args.get('offset', type=int, default=0), 0)
         channels = conn.execute(query + " LIMIT ? OFFSET ?", filter_params + [limit, offset]).fetchall()
+
+    channel_rows = [dict(channel) for channel in channels]
+
+    if channel_rows:
+        channel_ids = [row['channel_id'] for row in channel_rows]
+        placeholders = ','.join('?' for _ in channel_ids)
+        presence_rows = conn.execute(f"""
+            SELECT p.channel_id, i.id, i.name, i.public_url
+            FROM tubearchivist_channel_presence p
+            JOIN tubearchivist_instances i ON i.id = p.instance_id
+            WHERE p.channel_id IN ({placeholders}) AND i.enabled = 1
+            ORDER BY i.name
+        """, channel_ids).fetchall()
+
+        presence_by_channel = {}
+        for presence in presence_rows:
+            presence_by_channel.setdefault(presence['channel_id'], []).append({
+                'id': presence['id'],
+                'name': presence['name'],
+                'public_url': (presence['public_url'] or '').rstrip('/')
+            })
+
+        for row in channel_rows:
+            row['tubearchivist_instances'] = presence_by_channel.get(row['channel_id'], [])
+
     conn.close()
 
     return jsonify({
-        'channels': [dict(channel) for channel in channels],
+        'channels': channel_rows,
         'total': total,
         'limit': limit,
         'offset': offset
@@ -491,9 +533,6 @@ def get_settings():
     """Get current configuration settings"""
     try:
         settings = {
-            'tubearchivist_url': get_config_value('tubearchivist_url', 'http://localhost:8000'),
-            'tubearchivist_host': get_config_value('tubearchivist_host', 'localhost'),
-            'tubearchivist_token': get_config_value('tubearchivist_token', ''),
             'channel_list_mode': get_config_value('channel_list_mode', 'paginated')
         }
         return jsonify({"success": True, "settings": settings})
@@ -502,18 +541,13 @@ def get_settings():
 
 @app.route('/api/settings', methods=['POST'])
 def update_settings():
-    """Update configuration settings"""
+    """Update application display configuration settings"""
     try:
         data = request.json or {}
-        
-        # Update each setting
-        for key in ['tubearchivist_url', 'tubearchivist_host', 'tubearchivist_token']:
-            if key in data:
-                set_config_value(key, data[key])
 
         if data.get('channel_list_mode') in ('paginated', 'full'):
             set_config_value('channel_list_mode', data['channel_list_mode'])
-        
+
         return jsonify({"success": True, "message": "Settings updated successfully"})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -593,7 +627,7 @@ def get_tubearchivist_instances():
     """Get all TubeArchivist instances"""
     conn = get_db_connection()
     rows = conn.execute("""
-        SELECT id, name, url, host_header, enabled, last_synced
+        SELECT id, name, url, public_url, host_header, enabled, last_synced
         FROM tubearchivist_instances
         ORDER BY name
     """).fetchall()
@@ -606,16 +640,17 @@ def add_tubearchivist_instance():
     data = request.get_json() or {}
     name = (data.get('name') or '').strip()
     url = (data.get('url') or '').strip().rstrip('/')
+    public_url = (data.get('public_url') or '').strip().rstrip('/')
     token = (data.get('token') or '').strip()
     host_header = (data.get('host_header') or '').strip()
-    if not name or not url or not token:
-        return jsonify({'error': 'Name, URL, and token are required.'}), 400
+    if not name or not url or not public_url or not token:
+        return jsonify({'error': 'Name, sync URL, public URL, and token are required.'}), 400
 
     conn = get_db_connection()
     cursor = conn.execute("""
-        INSERT INTO tubearchivist_instances (name, url, host_header, token, enabled)
-        VALUES (?, ?, ?, ?, 1)
-    """, (name, url, host_header, token))
+        INSERT INTO tubearchivist_instances (name, url, public_url, host_header, token, enabled)
+        VALUES (?, ?, ?, ?, ?, 1)
+    """, (name, url, public_url, host_header, token))
     instance_id = cursor.lastrowid
     conn.commit()
     conn.close()
@@ -632,19 +667,21 @@ def update_tubearchivist_instance(instance_id):
         return jsonify({'success': True})
 
     data = request.get_json() or {}
-    existing = conn.execute("SELECT token FROM tubearchivist_instances WHERE id = ?", (instance_id,)).fetchone()
+    existing = conn.execute("SELECT token, public_url FROM tubearchivist_instances WHERE id = ?", (instance_id,)).fetchone()
     if not existing:
         conn.close()
         return jsonify({'error': 'TubeArchivist instance not found.'}), 404
 
     token = (data.get('token') or '').strip() or existing['token']
+    public_url = (data.get('public_url') or '').strip().rstrip('/') or (existing['public_url'] or '').rstrip('/')
     conn.execute("""
         UPDATE tubearchivist_instances
-        SET name = ?, url = ?, host_header = ?, token = ?, enabled = ?, updated_at = CURRENT_TIMESTAMP
+        SET name = ?, url = ?, public_url = ?, host_header = ?, token = ?, enabled = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
     """, (
         (data.get('name') or '').strip(),
         (data.get('url') or '').strip().rstrip('/'),
+        public_url,
         (data.get('host_header') or '').strip(),
         token,
         1 if data.get('enabled', True) else 0,

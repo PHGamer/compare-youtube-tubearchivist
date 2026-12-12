@@ -21,36 +21,15 @@
                     </a>
                 </div>
 
-                <!-- Settings Form -->
+                <!-- Display Settings -->
                 <div class="card">
                     <div class="card-header">
                         <h5 class="card-title mb-0">
-                            <i class="bi bi-server"></i> TubeArchivist Configuration
+                            <i class="bi bi-list-ul"></i> Display Settings
                         </h5>
                     </div>
                     <div class="card-body">
                         <form id="settings-form">
-                            <div class="mb-3">
-                                <label for="tubearchivist-url" class="form-label">TubeArchivist URL</label>
-                                <input type="url" class="form-control" id="tubearchivist-url" name="tubearchivist_url" 
-                                       placeholder="http://localhost:8000" required>
-                                <div class="form-text">Full URL to your TubeArchivist instance (including port)</div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="tubearchivist-host" class="form-label">TubeArchivist Host Header</label>
-                                <input type="text" class="form-control" id="tubearchivist-host" name="tubearchivist_host" 
-                                       placeholder="localhost" required>
-                                <div class="form-text">Hostname for the Host header (usually the same as the URL hostname)</div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="tubearchivist-token" class="form-label">TubeArchivist API Token</label>
-                                <input type="password" class="form-control" id="tubearchivist-token" name="tubearchivist_token" 
-                                       placeholder="Enter your TubeArchivist API token">
-                                <div class="form-text">API token from your TubeArchivist settings page</div>
-                            </div>
-
                             <div class="mb-4">
                                 <label class="form-label">Channel list display</label>
                                 <div class="form-check form-switch">
@@ -62,17 +41,9 @@
                                 <div class="form-text">Turn this off to load the complete channel list in a single view.</div>
                             </div>
 
-                            <div class="d-flex gap-2">
-                                <button type="submit" class="btn btn-primary" id="save-settings">
-                                    <i class="bi bi-check-lg"></i> Save Settings
-                                </button>
-                                <button type="button" class="btn btn-secondary" id="test-connection">
-                                    <i class="bi bi-wifi"></i> Test Connection
-                                </button>
-                                <button type="button" class="btn btn-outline-info" id="load-defaults">
-                                    <i class="bi bi-arrow-clockwise"></i> Load Current Values
-                                </button>
-                            </div>
+                            <button type="submit" class="btn btn-primary" id="save-settings">
+                                <i class="bi bi-check-lg"></i> Save Settings
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -117,11 +88,12 @@
                     </div>
                     <div class="card-body">
                         <ol>
-                            <li><strong>TubeArchivist URL:</strong> Enter the full URL to your TubeArchivist instance (e.g., http://192.168.1.100:8000)</li>
-                            <li><strong>Host Header:</strong> Usually just the hostname part without port (e.g., 192.168.1.100 or tubearchivist.local)</li>
-                            <li><strong>API Token:</strong> Generate an API token in your TubeArchivist web interface under Settings > API</li>
-                            <li>Click "Test Connection" to verify your settings work</li>
-                            <li>Click "Save Settings" to store your configuration</li>
+                            <li><strong>Name:</strong> A readable label for the TubeArchivist installation.</li>
+                            <li><strong>Container sync URL:</strong> Use an address reachable from inside the app container.</li>
+                            <li><strong>Public browser URL:</strong> Use an address reachable from the browser running this page.</li>
+                            <li><strong>Host Header:</strong> Usually the hostname in the public URL, without a port.</li>
+                            <li><strong>API Token:</strong> Generate a token in that TubeArchivist instance under Settings > API.</li>
+                            <li>Enable the location and click Save. Then use Sync TubeArchivist to update channel presence.</li>
                         </ol>
                         <div class="alert alert-info mt-3">
                             <i class="bi bi-lightbulb"></i> <strong>Note:</strong> These settings are stored in the database and will persist across container restarts.
@@ -138,6 +110,11 @@
                         </button>
                     </div>
                     <div class="card-body">
+                        <div class="alert alert-light border small mb-3">
+                            <strong>Container sync URL:</strong> address reachable from this app container. &nbsp;
+                            <strong>Public browser URL:</strong> address opened in your browser. &nbsp;
+                            <strong>Host header:</strong> hostname sent to TubeArchivist APIs.
+                        </div>
                         <div id="ta-instance-list" class="d-grid gap-3"></div>
                     </div>
                 </div>

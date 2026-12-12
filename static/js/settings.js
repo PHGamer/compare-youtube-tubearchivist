@@ -14,18 +14,6 @@ class SettingsManager {
             this.saveSettings();
         });
 
-        document.getElementById('test-connection').addEventListener('click', () => {
-            this.testConnection();
-        });
-
-        document.getElementById('load-defaults').addEventListener('click', () => {
-            this.loadSettings();
-        });
-
-        document.getElementById('clear-youtube-auth').addEventListener('click', () => {
-            this.switchYouTubeAccount();
-        });
-
         document.getElementById('add-ta-instance').addEventListener('click', () => {
             this.addTubeArchivistInstance();
         });
@@ -38,11 +26,7 @@ class SettingsManager {
 
             if (data.success) {
                 const settings = data.settings;
-                document.getElementById('tubearchivist-url').value = settings.tubearchivist_url || '';
-                document.getElementById('tubearchivist-host').value = settings.tubearchivist_host || '';
-                document.getElementById('tubearchivist-token').value = settings.tubearchivist_token || '';
                 document.getElementById('channel-pagination').checked = (settings.channel_list_mode || 'paginated') === 'paginated';
-                
                 this.showAlert('Settings loaded successfully', 'success');
             } else {
                 this.showAlert('Failed to load settings: ' + data.error, 'danger');
@@ -62,7 +46,6 @@ class SettingsManager {
 
             const formData = new FormData(document.getElementById('settings-form'));
             const settings = Object.fromEntries(formData.entries());
-            settings.channel_list_mode = document.getElementById('channel-pagination').checked ? 'paginated' : 'full';
 
             const response = await fetch('/api/settings', {
                 method: 'POST',
@@ -84,47 +67,6 @@ class SettingsManager {
         } finally {
             saveButton.innerHTML = originalText;
             saveButton.disabled = false;
-        }
-    }
-
-    async testConnection() {
-        const testButton = document.getElementById('test-connection');
-        const originalText = testButton.innerHTML;
-        
-        try {
-            testButton.innerHTML = '<i class="bi bi-hourglass-split"></i> Testing...';
-            testButton.disabled = true;
-
-            // First save current settings
-            const formData = new FormData(document.getElementById('settings-form'));
-            const settings = Object.fromEntries(formData.entries());
-            settings.channel_list_mode = document.getElementById('channel-pagination').checked ? 'paginated' : 'full';
-
-            await fetch('/api/settings', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(settings)
-            });
-
-            // Then test the connection by attempting a sync
-            const response = await fetch('/api/sync/tubearchivist', {
-                method: 'POST'
-            });
-
-            const data = await response.json();
-
-            if (response.ok && data.success) {
-                this.showAlert(`Connection successful! Found ${data.channels_synced} channels.`, 'success');
-            } else {
-                this.showAlert(`Connection failed: ${data.error || 'Unknown error'}`, 'danger');
-            }
-        } catch (error) {
-            this.showAlert('Connection test failed: ' + error.message, 'danger');
-        } finally {
-            testButton.innerHTML = originalText;
-            testButton.disabled = false;
         }
     }
 
@@ -255,9 +197,10 @@ class SettingsManager {
                 <div class="border rounded p-3" data-instance-id="${instance.id}">
                     <div class="row g-2">
                         <div class="col-md-2"><input class="form-control ta-name" value="${this.escapeHtml(instance.name)}" aria-label="Location name"></div>
-                        <div class="col-md-3"><input class="form-control ta-url" value="${this.escapeHtml(instance.url)}" aria-label="Location URL"></div>
+                        <div class="col-md-2"><input class="form-control ta-url" value="${this.escapeHtml(instance.url)}" aria-label="Container sync URL"></div>
+                        <div class="col-md-2"><input class="form-control ta-public-url" value="${this.escapeHtml(instance.public_url || '')}" aria-label="Public browser URL"></div>
                         <div class="col-md-2"><input class="form-control ta-host" value="${this.escapeHtml(instance.host_header || '')}" placeholder="Host header" aria-label="Host header"></div>
-                        <div class="col-md-3"><input type="password" class="form-control ta-token" placeholder="Existing token kept if blank" aria-label="API token"></div>
+                        <div class="col-md-2"><input type="password" class="form-control ta-token" placeholder="Existing token kept if blank" aria-label="API token"></div>
                         <div class="col-md-2 d-flex gap-2 align-items-center">
                             <div class="form-check form-switch"><input class="form-check-input ta-enabled" type="checkbox" ${instance.enabled ? 'checked' : ''} aria-label="Enabled"></div>
                             <button type="button" class="btn btn-sm btn-primary ta-save">Save</button>
@@ -281,15 +224,19 @@ class SettingsManager {
     async addTubeArchivistInstance() {
         const name = prompt('Location name (for example: Old NAS)');
         if (!name) return;
-        const url = prompt('TubeArchivist URL (for example: http://macro-nas.local:8000)');
+        const url = prompt('Container sync URL (for example: http://172.18.9.33:8000 or host.containers.internal)');
         if (!url) return;
+        const publicUrl = prompt('Public browser URL (for example: http://macro-nas.local:8000)');
+        if (!publicUrl) return;
+        const hostHeader = prompt('Host header (for example: macro-nas.local)', new URL(publicUrl).hostname);
+        if (!hostHeader) return;
         const token = prompt('TubeArchivist API token');
         if (!token) return;
 
         const response = await fetch('/api/tubearchivist/instances', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({name: name.trim(), url: url.trim(), host_header: new URL(url).hostname, token: token.trim()})
+            body: JSON.stringify({name: name.trim(), url: url.trim(), public_url: publicUrl.trim(), host_header: hostHeader.trim(), token: token.trim()})
         });
         const data = await response.json();
         if (response.ok) {
@@ -306,13 +253,14 @@ class SettingsManager {
         const payload = {
             name: card.querySelector('.ta-name').value.trim(),
             url: card.querySelector('.ta-url').value.trim(),
+            public_url: card.querySelector('.ta-public-url').value.trim(),
             host_header: card.querySelector('.ta-host').value.trim(),
             enabled: card.querySelector('.ta-enabled').checked,
             token: token
         };
 
-        if (!payload.name || !payload.url) {
-            this.showAlert('Name and URL are required.', 'danger');
+        if (!payload.name || !payload.url || !payload.public_url) {
+            this.showAlert('Name, sync URL, and public URL are required.', 'danger');
             return;
         }
 

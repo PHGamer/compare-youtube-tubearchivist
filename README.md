@@ -323,3 +323,18 @@ docker pull ghcr.io/phgamer/compare-youtube-tubearchivist:v1.1.0
 ```
 
 The workflow uses the automatic `GITHUB_TOKEN` and does not require registry credentials to be stored in this repository.
+
+## Multiple TubeArchivist Locations
+
+The application can sync multiple TubeArchivist installations. Each location is configured on the Settings page under **TubeArchivist Locations**.
+
+Each location uses two URLs:
+
+- **Container sync URL**: Reachable from inside the application container or Podman network. Example: `http://172.18.9.33:8000` or `http://host.containers.internal:8000`.
+- **Public browser URL**: Reachable from a browser on the user's computer. Example: `http://macro-nas.local:8000` or `http://macro-nas-ext1.local:8000`.
+
+Do not use a container-only address such as `host.containers.internal` or `host.docker.internal` as the public browser URL. The browser cannot resolve container network aliases.
+
+The **Host header** should match the TubeArchivist hostname expected by virtual-host or reverse-proxy configuration. The API token belongs to that specific TubeArchivist instance.
+
+During a sync, each enabled location is queried independently. Channel presence is stored per instance, so a channel can point to multiple named TubeArchivist locations when it exists in more than one installation.
