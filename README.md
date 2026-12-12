@@ -300,3 +300,26 @@ For issues and questions:
 - Check the troubleshooting section
 - Review TubeArchivist and YouTube API documentation
 - Open an issue on GitHub
+
+## Automated Docker Releases
+
+GitHub Actions builds and publishes Docker images to GitHub Container Registry.
+
+- Every push to `main` publishes `ghcr.io/phgamer/compare-youtube-tubearchivist:latest` and a Git SHA tag.
+- Pull requests build the image but do not publish it.
+- A semantic-version tag publishes versioned tags. For example:
+
+```bash
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+This publishes tags such as `1.1.0`, `1.1`, `1`, and `latest`.
+
+Pull a specific released image on the NAS:
+
+```bash
+docker pull ghcr.io/phgamer/compare-youtube-tubearchivist:v1.1.0
+```
+
+The workflow uses the automatic `GITHUB_TOKEN` and does not require registry credentials to be stored in this repository.

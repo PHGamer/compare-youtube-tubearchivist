@@ -1,0 +1,16 @@
+.git
+.github
+.env
+.env.*
+credentials.json
+token.pickle
+youtube_auth_code.txt/
+__pycache__/
+*.py[cod]
+*.db
+data/
+static/icons/
+*.log
+.vscode/
+.venv/
+venv/
