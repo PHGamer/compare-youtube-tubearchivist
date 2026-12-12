@@ -153,7 +153,11 @@ def init_db():
     # Migrate existing instance rows to include a public browser URL.
     instance_columns = {row[1] for row in cursor.execute("PRAGMA table_info(tubearchivist_instances)")}
     if 'public_url' not in instance_columns:
-        cursor.execute("ALTER TABLE tubearchivist_instances ADD COLUMN public_url TEXT")
+        try:
+            cursor.execute("ALTER TABLE tubearchivist_instances ADD COLUMN public_url TEXT")
+        except sqlite3.OperationalError as exc:
+            if 'duplicate column name' not in str(exc).lower():
+                raise
 
     for row in cursor.execute("SELECT id, name, url, public_url FROM tubearchivist_instances"):
         public_url = row[3]
