@@ -204,7 +204,11 @@ class TubeArchivistSync:
             icon_path = f'static/icons/{channel_id}.jpg'
             if os.path.exists(icon_path):
                 return f'/{icon_path}'
-            
+
+            # Handle relative URLs from TubeArchivist
+            if icon_url.startswith('/'):
+                icon_url = f"{self.base_url}{icon_url}"
+
             # Download icon with timeout and headers
             headers = {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
@@ -215,21 +219,22 @@ class TubeArchivistSync:
             # Verify content type is an image
             content_type = response.headers.get('content-type', '')
             if not content_type.startswith('image/'):
-                print(f"Invalid content type for icon {channel_id}: {content_type}")
+                # Silently skip non-image content
                 return None
             
             # Save to local file
             with open(icon_path, 'wb') as f:
                 f.write(response.content)
             
-            print(f"Downloaded icon for {channel_id}")
             return f'/{icon_path}'
             
         except requests.exceptions.RequestException as e:
-            print(f"Network error downloading icon for {channel_id}: {str(e)}")
+            # Only log if it's not a 500 error (TubeArchivist icon cache issue)
+            if '500' not in str(e):
+                print(f"Network error downloading icon for {channel_id}: {str(e)}")
             return None
         except Exception as e:
-            print(f"Unexpected error downloading icon for {channel_id}: {str(e)}")
+            # Silently handle other errors (icon download is optional)
             return None
     
     def sync_channels(self):
@@ -258,6 +263,8 @@ class TubeArchivistSync:
             # Update database with TubeArchivist data
             print("Updating database...")
             synced_count = 0
+            icons_downloaded = 0
+            icons_failed = 0
             
             for channel in channels:
                 try:
@@ -282,6 +289,9 @@ class TubeArchivistSync:
                         local_icon_path = self.download_channel_icon(channel_id, thumb_url)
                         if local_icon_path:
                             channel_data['icon_url'] = f'/{local_icon_path}'
+                            icons_downloaded += 1
+                        else:
+                            icons_failed += 1
                     
                     # Update database
                     self.db.update_channel(channel_data, source='tubearchivist')
@@ -290,8 +300,12 @@ class TubeArchivistSync:
                 except Exception as e:
                     print(f"Error processing channel {channel.get('channel_id', 'unknown')}: {str(e)}")
                     continue
-            
+
+            # Summary message
             print(f"TubeArchivist sync completed! Synced {synced_count} channels")
+            if icons_downloaded > 0 or icons_failed > 0:
+                print(f"Icons: {icons_downloaded} downloaded, {icons_failed} failed (TubeArchivist cache issues)")
+
             return {
                 'success': True,
                 'channels_synced': synced_count,

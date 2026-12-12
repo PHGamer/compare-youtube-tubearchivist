@@ -18,6 +18,38 @@
     color: white !important;
 }
 
+/* Column filter styles */
+.table-light th {
+    padding: 8px 5px;
+    border-bottom: 2px solid #dee2e6;
+}
+
+.column-filter {
+    font-size: 0.85rem;
+    border: 1px solid #ced4da;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.column-filter:focus {
+    border-color: #80bdff;
+    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+}
+
+.number-filter {
+    font-family: 'Courier New', monospace;
+}
+
+#clear-filters {
+    padding: 2px 6px;
+    font-size: 0.75rem;
+    border: 1px solid #ced4da;
+}
+
+#clear-filters:hover {
+    background-color: #f8f9fa;
+    border-color: #adb5bd;
+}
+
 .channel-icon {
     width: 40px;
     height: 40px;
@@ -149,9 +181,6 @@
     font-weight: 600 !important;
     min-width: 35px !important;
     text-align: center !important;
-}
-    background-color: #6c757d;
-    color: white;
 }
 
 .sync-progress {
@@ -285,18 +314,19 @@
         min-width: 30px !important;
     }
     
-    /* Hide some columns on mobile */
-    #channels-table th:nth-child(7),
-    #channels-table td:nth-child(7) {
+    /* Hide last updated column on tablets */
+    #channels-table th:nth-child(8),
+    #channels-table td:nth-child(8) {
         display: none;
     }
 }
 
 @media (max-width: 576px) {
-    #channels-table th:nth-child(4),
-    #channels-table td:nth-child(4),
+    /* Hide video count columns on mobile */
     #channels-table th:nth-child(5),
-    #channels-table td:nth-child(5) {
+    #channels-table td:nth-child(5),
+    #channels-table th:nth-child(6),
+    #channels-table td:nth-child(6) {
         display: none;
     }
 }
@@ -343,13 +373,14 @@
     width: 100%;
 }
 
-#channels-table col:nth-child(1) { width: 40px; }   /* Checkbox */
-#channels-table col:nth-child(2) { width: 50px; }   /* Icon */
-#channels-table col:nth-child(3) { width: auto; }   /* Name */
-#channels-table col:nth-child(4) { width: 100px; }  /* YouTube videos */
-#channels-table col:nth-child(5) { width: 120px; }  /* TubeArchivist videos */
-#channels-table col:nth-child(6) { width: 100px; }  /* Status */
-#channels-table col:nth-child(7) { width: 140px; }  /* Last updated */
+#channels-table col:nth-child(1) { width: 50px; }   /* # Number */
+#channels-table col:nth-child(2) { width: 40px; }   /* Checkbox */
+#channels-table col:nth-child(3) { width: 50px; }   /* Icon */
+#channels-table col:nth-child(4) { width: auto; }   /* Name */
+#channels-table col:nth-child(5) { width: 100px; }  /* YouTube videos */
+#channels-table col:nth-child(6) { width: 120px; }  /* TubeArchivist videos */
+#channels-table col:nth-child(7) { width: 100px; }  /* Status */
+#channels-table col:nth-child(8) { width: 140px; }  /* Last updated */
 
 /* Fixed row heights to prevent jumping */
 #channels-table thead tr {
@@ -373,19 +404,39 @@
 }
 
 /* Icon cell specific styling */
-#channels-table td:nth-child(2),
-#channels-table th:nth-child(2) {
+#channels-table td:nth-child(3),
+#channels-table th:nth-child(3) {
     text-align: center !important;
     padding: 4px !important;
 }
 
-/* Text alignment for specific columns */
+/* Center align number column */
+#channels-table td:nth-child(1),
+#channels-table th:nth-child(1) {
+    text-align: center !important;
+}
+
+/* Center align checkbox column */
+#channels-table td:nth-child(2),
+#channels-table th:nth-child(2) {
+    text-align: center !important;
+}
+
+/* Left align name column */
 #channels-table td:nth-child(4),
+#channels-table th:nth-child(4) {
+    text-align: left !important;
+}
+
+/* Center align video count columns, status, and last updated */
 #channels-table td:nth-child(5),
 #channels-table td:nth-child(6),
-#channels-table th:nth-child(4),
+#channels-table td:nth-child(7),
+#channels-table td:nth-child(8),
 #channels-table th:nth-child(5),
-#channels-table th:nth-child(6) {
+#channels-table th:nth-child(6),
+#channels-table th:nth-child(7),
+#channels-table th:nth-child(8) {
     text-align: center !important;
 }
 

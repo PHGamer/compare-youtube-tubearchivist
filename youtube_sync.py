@@ -162,9 +162,11 @@ class YouTubeSync:
         
         subscriptions = []
         next_page_token = None
+        page_count = 0
         
         try:
             while True:
+                page_count += 1
                 request = self.service.subscriptions().list(
                     part='snippet',
                     mine=True,
@@ -173,8 +175,11 @@ class YouTubeSync:
                 )
                 
                 response = request.execute()
-                
-                for item in response.get('items', []):
+                items = response.get('items', [])
+
+                print(f"Fetching subscriptions page {page_count}: {len(items)} items")
+
+                for item in items:
                     snippet = item['snippet']
                     channel_data = {
                         'channel_id': snippet['resourceId']['channelId'],
@@ -184,14 +189,21 @@ class YouTubeSync:
                         'published_at': snippet['publishedAt']
                     }
                     subscriptions.append(channel_data)
-                
+
+                # Check pagination info
+                page_info = response.get('pageInfo', {})
+                total_results = page_info.get('totalResults', 'unknown')
+                print(f"YouTube API reports total subscriptions: {total_results}")
+                print(f"Collected so far: {len(subscriptions)}")
+
                 next_page_token = response.get('nextPageToken')
                 if not next_page_token:
+                    print(f"No more pages. Final count: {len(subscriptions)}")
                     break
-                    
+
         except Exception as e:
             raise Exception(f"Error fetching subscriptions: {str(e)}")
-        
+
         return subscriptions
     
     def get_channel_stats(self, channel_ids):
@@ -262,11 +274,14 @@ class YouTubeSync:
             potentially_unsubscribed = current_youtube_ids - api_youtube_ids
             
             # Identify channels to preserve (recently active)
+            # Note: YouTube API often doesn't return all subscriptions (988 vs actual count)
+            # We preserve channels for 180 days to avoid losing subscriptions due to API limitations
             channels_to_preserve = set()
             if potentially_unsubscribed:
                 print(f"Warning: {len(potentially_unsubscribed)} channels not found in API results.")
+                print(f"Note: YouTube API has known limitations and may not return all subscriptions")
                 conn = self.db.get_connection()
-                recent_threshold = "datetime('now', '-7 days')"
+                recent_threshold = "datetime('now', '-180 days')"
                 
                 for channel_id in potentially_unsubscribed:
                     # Check if channel was recently updated or exists in TubeArchivist

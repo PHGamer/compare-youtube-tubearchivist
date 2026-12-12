@@ -1,0 +1,11 @@
+# Normalize text files in Git and require LF in the repository.
+* text=auto eol=lf
+
+# Preserve binary files exactly.
+*.db binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.ico binary
+*.webp binary

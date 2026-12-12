@@ -328,6 +328,34 @@ def generate_channel_list():
         'formatted_list': '\n'.join([f"https://youtube.com/channel/{ch['channel_id']}" for ch in channel_list])
     })
 
+@app.route('/api/channels/<int:channel_id>', methods=['DELETE'])
+def delete_channel(channel_id):
+    """Delete a channel from the database"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        # Check if channel exists
+        cursor.execute('SELECT id, name FROM channels WHERE id = ?', (channel_id,))
+        channel = cursor.fetchone()
+
+        if not channel:
+            conn.close()
+            return jsonify({'error': 'Channel not found'}), 404
+
+        # Delete the channel
+        cursor.execute('DELETE FROM channels WHERE id = ?', (channel_id,))
+        conn.commit()
+        conn.close()
+
+        return jsonify({
+            'success': True,
+            'message': f"Channel '{channel['name']}' deleted successfully"
+        })
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/settings', methods=['GET'])
 def get_settings():
     """Get current configuration settings"""
