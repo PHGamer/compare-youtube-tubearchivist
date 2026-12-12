@@ -257,6 +257,31 @@ rm data/channels.db
 docker-compose up -d
 ```
 
+## Maintenance Scripts
+
+The repository includes command-line tools for diagnosing and manually correcting subscription data.
+
+Run these scripts directly on the host, or execute them inside the container with `docker exec` after rebuilding the image.
+
+| Script | Purpose | Example |
+|--------|---------|---------|
+| `check_channel.py` | Search the database for channels by name | `python check_channel.py Martina` |
+| `search_kimchi.py` | Search the database for one or more name fragments | `python search_kimchi.py Kimchi Martina` |
+| `check_handle.py` | Resolve a YouTube handle to a channel ID and check database status | `python check_handle.py @eatyourkimchi` |
+| `check_subscription.py` | Check whether a channel exists and whether it is in your YouTube subscriptions | `python check_subscription.py UCxxxxxxxxxxxxxxxxxxxxxx` |
+| `add_channel_manual.py` | Add or update a YouTube channel manually in the local database | `python add_channel_manual.py UCxxxxxxxxxxxxxxxxxxxxxx` |
+
+Inside Docker:
+
+```bash
+docker compose up -d --build
+docker exec compare-yt-ta python check_channel.py Martina
+docker exec compare-yt-ta python check_handle.py @eatyourkimchi
+docker exec compare-yt-ta python search_kimchi.py Kimchi Martina
+```
+
+These scripts use `data/channels.db` by default. Override the database path with `--database` in `check_handle.py` and `search_kimchi.py` when needed.
+
 ## Contributing
 
 1. Fork the repository
