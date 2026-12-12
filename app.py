@@ -172,7 +172,39 @@ def get_channels():
     elif filter_type == 'both':
         where_clause += " AND is_in_youtube = 1 AND is_in_tubearchivist = 1"
 
-    total = conn.execute("SELECT COUNT(*) FROM channels" + where_clause).fetchone()[0]
+    filter_params = []
+    name_query = (request.args.get('q') or '').strip()
+    if name_query:
+        where_clause += " AND LOWER(name) LIKE LOWER(?)"
+        filter_params.append(f'%{name_query}%')
+
+    status_filter = (request.args.get('status') or '').strip()
+    if status_filter == 'both':
+        where_clause += " AND is_in_youtube = 1 AND is_in_tubearchivist = 1"
+    elif status_filter == 'youtube':
+        where_clause += " AND is_in_youtube = 1 AND is_in_tubearchivist = 0"
+    elif status_filter == 'tubearchivist':
+        where_clause += " AND is_in_tubearchivist = 1 AND is_in_youtube = 0"
+
+    def apply_count_filter(column, raw_value):
+        raw_value = (raw_value or '').strip()
+        if not raw_value:
+            return
+        import re
+        for token in raw_value.replace(' ', '').split(','):
+            match = re.match(r'^([<>]=?|=)?(\d+)$', token)
+            if not match:
+                continue
+            operator = match.group(1) or '='
+            sql_operator = {'=': '=', '>': '>', '>=': '>=', '<': '<', '<=': '<='}[operator]
+            nonlocal where_clause
+            where_clause += f" AND {column} {sql_operator} ?"
+            filter_params.append(int(match.group(2)))
+
+    apply_count_filter('youtube_video_count', request.args.get('youtube_video_count'))
+    apply_count_filter('tubearchivist_video_count', request.args.get('tubearchivist_video_count'))
+
+    total = conn.execute("SELECT COUNT(*) FROM channels" + where_clause, filter_params).fetchone()[0]
 
     valid_sorts = ['name', 'youtube_video_count', 'tubearchivist_video_count', 'last_updated']
     if sort_by not in valid_sorts:
@@ -186,11 +218,11 @@ def get_channels():
     if request.args.get('limit') == '0':
         limit = 0
         offset = 0
-        channels = conn.execute(query).fetchall()
+        channels = conn.execute(query, filter_params).fetchall()
     else:
         limit = min(max(request.args.get('limit', type=int, default=50), 1), 200)
         offset = max(request.args.get('offset', type=int, default=0), 0)
-        channels = conn.execute(query + " LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+        channels = conn.execute(query + " LIMIT ? OFFSET ?", filter_params + [limit, offset]).fetchall()
     conn.close()
 
     return jsonify({
