@@ -186,23 +186,23 @@ def get_channels():
     elif status_filter == 'tubearchivist':
         where_clause += " AND is_in_tubearchivist = 1 AND is_in_youtube = 0"
 
-    def apply_count_filter(column, raw_value):
+    import re
+
+    for column, raw_value in (
+        ('youtube_video_count', request.args.get('youtube_video_count')),
+        ('tubearchivist_video_count', request.args.get('tubearchivist_video_count')),
+    ):
         raw_value = (raw_value or '').strip()
         if not raw_value:
-            return
-        import re
+            continue
         for token in raw_value.replace(' ', '').split(','):
             match = re.match(r'^([<>]=?|=)?(\d+)$', token)
             if not match:
                 continue
             operator = match.group(1) or '='
             sql_operator = {'=': '=', '>': '>', '>=': '>=', '<': '<', '<=': '<='}[operator]
-            nonlocal where_clause
             where_clause += f" AND {column} {sql_operator} ?"
             filter_params.append(int(match.group(2)))
-
-    apply_count_filter('youtube_video_count', request.args.get('youtube_video_count'))
-    apply_count_filter('tubearchivist_video_count', request.args.get('tubearchivist_video_count'))
 
     total = conn.execute("SELECT COUNT(*) FROM channels" + where_clause, filter_params).fetchone()[0]
 

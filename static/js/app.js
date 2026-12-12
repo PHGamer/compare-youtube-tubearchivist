@@ -228,8 +228,16 @@ class ChannelComparisonApp {
                 sort: this.currentSort.field,
                 order: this.currentSort.order,
                 limit: this.channelListMode === 'full' ? '0' : this.pageSize,
-                offset: this.channelListMode === 'full' ? '0' : this.pageOffset
+                offset: this.channelListMode === 'full' ? '0' : this.pageOffset,
+                ...this.columnFilters // Add active column filters to request
             });
+            
+            // Include active name, status, and video-count column filters in channel API requests
+            if (this.columnFilters.name) params.set('q', this.columnFilters.name);
+            if (this.columnFilters.youtube_video_count) params.set('youtube_video_count', this.columnFilters.youtube_video_count);
+            if (this.columnFilters.tubearchivist_video_count) params.set('tubearchivist_video_count', this.columnFilters.tubearchivist_video_count);
+            if (this.columnFilters.status) params.set('status', this.columnFilters.status);
+            
             const response = await fetch(`/api/channels?${params}`);
             const result = await response.json();
 
