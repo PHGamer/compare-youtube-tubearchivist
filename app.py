@@ -116,35 +116,43 @@ def index():
 
 @app.route('/api/channels')
 def get_channels():
-    """API endpoint to get channels with filtering"""
+    """API endpoint to get channels with filtering and pagination"""
     filter_type = request.args.get('filter', 'all')
     sort_by = request.args.get('sort', 'name')
     sort_order = request.args.get('order', 'asc')
-    
+
     conn = get_db_connection()
-    
-    # Build query based on filter
-    query = "SELECT * FROM channels WHERE 1=1"
+
+    where_clause = " WHERE 1=1"
     if filter_type == 'youtube':
-        query += " AND is_in_youtube = 1 AND is_in_tubearchivist = 0"
+        where_clause += " AND is_in_youtube = 1 AND is_in_tubearchivist = 0"
     elif filter_type == 'tubearchivist':
-        query += " AND is_in_tubearchivist = 1 AND is_in_youtube = 0"
+        where_clause += " AND is_in_tubearchivist = 1 AND is_in_youtube = 0"
     elif filter_type == 'both':
-        query += " AND is_in_youtube = 1 AND is_in_tubearchivist = 1"
-    
-    print(f"DEBUG: Filter type: {filter_type}, Query: {query}")  # Debug logging
-    
-    # Add sorting
+        where_clause += " AND is_in_youtube = 1 AND is_in_tubearchivist = 1"
+
+    total = conn.execute("SELECT COUNT(*) FROM channels" + where_clause).fetchone()[0]
+
     valid_sorts = ['name', 'youtube_video_count', 'tubearchivist_video_count', 'last_updated']
-    if sort_by in valid_sorts:
-        query += f" ORDER BY {sort_by}"
-        if sort_order.lower() == 'desc':
-            query += " DESC"
-    
-    channels = conn.execute(query).fetchall()
+    if sort_by not in valid_sorts:
+        sort_by = 'name'
+
+    query = "SELECT * FROM channels" + where_clause
+    query += f" ORDER BY {sort_by}"
+    if sort_order.lower() == 'desc':
+        query += " DESC"
+
+    limit = min(max(request.args.get('limit', type=int, default=50), 1), 200)
+    offset = max(request.args.get('offset', type=int, default=0), 0)
+    channels = conn.execute(query + " LIMIT ? OFFSET ?", (limit, offset)).fetchall()
     conn.close()
-    
-    return jsonify([dict(channel) for channel in channels])
+
+    return jsonify({
+        'channels': [dict(channel) for channel in channels],
+        'total': total,
+        'limit': limit,
+        'offset': offset
+    })
 
 @app.route('/api/auth/status')
 def get_auth_status():

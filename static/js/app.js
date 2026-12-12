@@ -6,6 +6,9 @@ class ChannelComparisonApp {
         this.currentFilter = 'all';
         this.currentSort = { field: 'name', order: 'asc' };
         this.selectedChannels = new Set();
+        this.pageSize = 50;
+        this.pageOffset = 0;
+        this.totalChannels = 0;
         
         // Static default icon data URL
         this.defaultIconUrl = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMjAiIGZpbGw9IiNlOWVjZWYiLz4KPHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeD0iOCIgeT0iOCI+CjxwYXRoIGQ9Im0xMiAyYTUgNSAwIDAgMC01IDUgNSA1IDAgMCAwIDUgNSA1IDUgMCAwIDAgNS01IDUgNSAwIDAgMC01LTV6bTAgM2EyIDIgMCAxIDEgMCA0IDIgMiAwIDAgMSAwLTR6bTAgMTZhOS45NiA5Ljk2IDAgMCAwLTcuNzQtNC4xNSA0IDQgMCAwIDEgNy43NC0uNDUgNCA0IDAgMCAxIDcuNzQuNDVBOS45NiA5Ljk2IDAgMCAwIDEyIDIxeiIgZmlsbD0iIzZjNzU3ZCIvPgo8L3N2Zz4KPC9zdmc+';
@@ -23,6 +26,7 @@ class ChannelComparisonApp {
         // Filter dropdown
         document.getElementById('filter-select').addEventListener('change', (e) => {
             this.currentFilter = e.target.value;
+            this.pageOffset = 0;
             this.loadChannels();
         });
         
@@ -45,6 +49,19 @@ class ChannelComparisonApp {
         
         // Status badge click handlers
         this.setupStatusBadgeHandlers();
+        
+        // Delete selected button
+        document.getElementById('delete-selected').addEventListener('click', () => this.deleteSelected());
+        document.getElementById('previous-page').addEventListener('click', () => {
+            this.pageOffset = Math.max(0, this.pageOffset - this.pageSize);
+            this.loadChannels();
+        });
+        document.getElementById('next-page').addEventListener('click', () => {
+            if (this.pageOffset + this.pageSize < this.totalChannels) {
+                this.pageOffset += this.pageSize;
+                this.loadChannels();
+            }
+        });
     }
     
     setupStatusBadgeHandlers() {
@@ -168,13 +185,22 @@ class ChannelComparisonApp {
     
     async loadChannels() {
         try {
-            const response = await fetch(`/api/channels?filter=${this.currentFilter}&sort=${this.currentSort.field}&order=${this.currentSort.order}`);
-            const channels = await response.json();
-            
-            this.channels = channels;
+            const params = new URLSearchParams({
+                filter: this.currentFilter,
+                sort: this.currentSort.field,
+                order: this.currentSort.order,
+                limit: this.pageSize,
+                offset: this.pageOffset
+            });
+            const response = await fetch(`/api/channels?${params}`);
+            const result = await response.json();
+
+            this.channels = Array.isArray(result) ? result : result.channels;
+            this.totalChannels = Array.isArray(result) ? result.length : result.total;
             this.renderChannels();
             this.updateCounts();
-            
+            this.renderPagination();
+
         } catch (error) {
             this.showAlert('Error loading channels: ' + error.message, 'danger');
         }
@@ -186,7 +212,7 @@ class ChannelComparisonApp {
         if (this.channels.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-5">
+                    <td colspan="8" class="text-center text-muted py-5">
                         No channels found for current filter.
                     </td>
                 </tr>
@@ -194,8 +220,9 @@ class ChannelComparisonApp {
             return;
         }
         
-        tbody.innerHTML = this.channels.map(channel => `
+        tbody.innerHTML = this.channels.map((channel, index) => `
             <tr>
+                <td>${this.pageOffset + index + 1}</td>
                 <td>
                     <input type="checkbox" class="form-check-input channel-select" 
                            value="${channel.id}" 
@@ -347,6 +374,7 @@ class ChannelComparisonApp {
             this.currentSort.order = 'asc';
         }
         
+        this.pageOffset = 0; // Reset to first page on sort
         this.loadChannels();
         this.updateSortIndicators();
     }
@@ -376,6 +404,7 @@ class ChannelComparisonApp {
         
         // Enable/disable generate list button
         document.getElementById('generate-list').disabled = this.selectedChannels.size === 0;
+        document.getElementById('delete-selected').disabled = this.selectedChannels.size === 0;
     }
     
     selectAll(checked) {
@@ -391,6 +420,7 @@ class ChannelComparisonApp {
         
         this.updateCounts();
         document.getElementById('generate-list').disabled = this.selectedChannels.size === 0;
+        document.getElementById('delete-selected').disabled = this.selectedChannels.size === 0;
     }
     
     updateSelectAllCheckbox() {
@@ -411,7 +441,35 @@ class ChannelComparisonApp {
     
     updateCounts() {
         document.getElementById('selected-count').textContent = this.selectedChannels.size;
-        document.getElementById('total-count').textContent = this.channels.length;
+        document.getElementById('total-count').textContent = this.totalChannels;
+    }
+    
+    renderPagination() {
+        const start = this.totalChannels === 0 ? 0 : this.pageOffset + 1;
+        const end = Math.min(this.pageOffset + this.pageSize, this.totalChannels);
+        document.getElementById('page-status').textContent = `${start}-${end} of ${this.totalChannels}`;
+        document.getElementById('previous-page').disabled = this.pageOffset === 0;
+        document.getElementById('next-page').disabled = end >= this.totalChannels;
+    }
+
+    async deleteSelected() {
+        if (this.selectedChannels.size === 0) return;
+        if (!confirm(`Delete ${this.selectedChannels.size} selected channel(s)?`)) return;
+
+        const ids = Array.from(this.selectedChannels);
+        try {
+            const responses = await Promise.all(ids.map(id =>
+                fetch(`/api/channels/${id}`, { method: 'DELETE' })
+            ));
+            const failed = responses.filter(response => !response.ok).length;
+            if (failed > 0) throw new Error(`Failed to delete ${failed} channel(s)`);
+
+            this.selectedChannels.clear();
+            this.showAlert('Selected channels deleted successfully!', 'success');
+            await this.loadChannels();
+        } catch (error) {
+            this.showAlert('Error deleting channels: ' + error.message, 'danger');
+        }
     }
     
     async generateList() {
