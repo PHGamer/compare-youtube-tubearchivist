@@ -508,7 +508,7 @@ class ChannelComparisonApp {
     
     renderPagination() {
         const pagination = document.getElementById('channels-pagination');
-        if this.channelListMode !== 'paginated') {
+        if (this.channelListMode !== 'paginated') {
             pagination.hidden = true;
             return;
         }
