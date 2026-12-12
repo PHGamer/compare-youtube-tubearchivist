@@ -116,25 +116,27 @@ class ChannelComparisonApp {
     setupStatusBadgeHandlers() {
         // Use event delegation for dynamically added status badges
         document.addEventListener('click', (e) => {
+            if (!(e.target instanceof Element)) return;
             if (e.target.closest('.status-badge.clickable, .status-icon')) {
                 const target = e.target.closest('.status-badge.clickable, .status-icon');
                 const service = target.dataset.service;
                 const channelId = target.dataset.channelId;
                 const publicUrl = target.dataset.publicUrl;
-                
+
                 if (service && channelId) {
                     this.openChannelLink(service, channelId, publicUrl);
                 }
             }
         });
-        
+
         // Handle hover positioning for "both" badges
         document.addEventListener('mouseenter', (e) => {
+            if (!(e.target instanceof Element)) return;
             if (e.target.closest('.status-badge-container')) {
                 const container = e.target.closest('.status-badge-container');
                 const badge = container.querySelector('.status-badge');
                 const icons = container.querySelector('.status-hover-icons');
-                
+
                 if (badge && icons) {
                     const rect = badge.getBoundingClientRect();
                     icons.style.left = rect.left + (rect.width / 2) + 'px';
