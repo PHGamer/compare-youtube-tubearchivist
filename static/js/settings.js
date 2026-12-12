@@ -5,6 +5,7 @@ class SettingsManager {
         this.initializeEventListeners();
         this.loadSettings();
         this.loadYouTubeAccountInfo();
+        this.loadTubeArchivistInstances();
     }
 
     initializeEventListeners() {
@@ -23,6 +24,10 @@ class SettingsManager {
 
         document.getElementById('clear-youtube-auth').addEventListener('click', () => {
             this.switchYouTubeAccount();
+        });
+
+        document.getElementById('add-ta-instance').addEventListener('click', () => {
+            this.addTubeArchivistInstance();
         });
     }
 
@@ -233,6 +238,111 @@ class SettingsManager {
         } finally {
             clearButton.innerHTML = originalText;
         }
+    }
+
+    async loadTubeArchivistInstances() {
+        try {
+            const response = await fetch('/api/tubearchivist/instances');
+            const instances = await response.json();
+            const container = document.getElementById('ta-instance-list');
+
+            if (instances.length === 0) {
+                container.innerHTML = '<div class="text-muted">No TubeArchivist locations configured.</div>';
+                return;
+            }
+
+            container.innerHTML = instances.map(instance => `
+                <div class="border rounded p-3" data-instance-id="${instance.id}">
+                    <div class="row g-2">
+                        <div class="col-md-2"><input class="form-control ta-name" value="${this.escapeHtml(instance.name)}" aria-label="Location name"></div>
+                        <div class="col-md-3"><input class="form-control ta-url" value="${this.escapeHtml(instance.url)}" aria-label="Location URL"></div>
+                        <div class="col-md-2"><input class="form-control ta-host" value="${this.escapeHtml(instance.host_header || '')}" placeholder="Host header" aria-label="Host header"></div>
+                        <div class="col-md-3"><input type="password" class="form-control ta-token" placeholder="Existing token kept if blank" aria-label="API token"></div>
+                        <div class="col-md-2 d-flex gap-2 align-items-center">
+                            <div class="form-check form-switch"><input class="form-check-input ta-enabled" type="checkbox" ${instance.enabled ? 'checked' : ''} aria-label="Enabled"></div>
+                            <button type="button" class="btn btn-sm btn-primary ta-save">Save</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger ta-delete"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            container.querySelectorAll('.ta-save').forEach(button => {
+                button.addEventListener('click', () => this.saveTubeArchivistInstance(button.closest('[data-instance-id]')));
+            });
+            container.querySelectorAll('.ta-delete').forEach(button => {
+                button.addEventListener('click', () => this.deleteTubeArchivistInstance(button.closest('[data-instance-id]')));
+            });
+        } catch (error) {
+            this.showAlert('Error loading TubeArchivist locations: ' + error.message, 'danger');
+        }
+    }
+
+    async addTubeArchivistInstance() {
+        const name = prompt('Location name (for example: Old NAS)');
+        if (!name) return;
+        const url = prompt('TubeArchivist URL (for example: http://macro-nas.local:8000)');
+        if (!url) return;
+        const token = prompt('TubeArchivist API token');
+        if (!token) return;
+
+        const response = await fetch('/api/tubearchivist/instances', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: name.trim(), url: url.trim(), host_header: new URL(url).hostname, token: token.trim()})
+        });
+        const data = await response.json();
+        if (response.ok) {
+            this.showAlert('TubeArchivist location added', 'success');
+            await this.loadTubeArchivistInstances();
+        } else {
+            this.showAlert(data.error || 'Failed to add location', 'danger');
+        }
+    }
+
+    async saveTubeArchivistInstance(card) {
+        const id = card.dataset.instanceId;
+        const token = card.querySelector('.ta-token').value.trim();
+        const payload = {
+            name: card.querySelector('.ta-name').value.trim(),
+            url: card.querySelector('.ta-url').value.trim(),
+            host_header: card.querySelector('.ta-host').value.trim(),
+            enabled: card.querySelector('.ta-enabled').checked,
+            token: token
+        };
+
+        if (!payload.name || !payload.url) {
+            this.showAlert('Name and URL are required.', 'danger');
+            return;
+        }
+
+        const response = await fetch(`/api/tubearchivist/instances/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+            this.showAlert('TubeArchivist location saved', 'success');
+            await this.loadTubeArchivistInstances();
+        } else {
+            const data = await response.json();
+            this.showAlert(data.error || 'Failed to save location', 'danger');
+        }
+    }
+
+    async deleteTubeArchivistInstance(card) {
+        if (!confirm('Delete this TubeArchivist location?')) return;
+        const response = await fetch(`/api/tubearchivist/instances/${card.dataset.instanceId}`, {method: 'DELETE'});
+        if (response.ok) {
+            this.showAlert('TubeArchivist location deleted', 'success');
+            await this.loadTubeArchivistInstances();
+        }
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML;
     }
 }
 

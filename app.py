@@ -91,6 +91,26 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS tubearchivist_instances (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            url TEXT NOT NULL,
+            host_header TEXT,
+            token TEXT NOT NULL,
+            enabled BOOLEAN DEFAULT 1,
+            last_synced TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS tubearchivist_channel_presence (
+            instance_id INTEGER NOT NULL,
+            channel_id TEXT NOT NULL,
+            video_count INTEGER DEFAULT 0,
+            PRIMARY KEY (instance_id, channel_id),
+            FOREIGN KEY (instance_id) REFERENCES tubearchivist_instances(id) ON DELETE CASCADE
+        );
     ''')
     
     # Initialize default config values
@@ -107,6 +127,26 @@ def init_db():
         if not cursor.fetchone():
             cursor.execute('INSERT INTO config (key, value) VALUES (?, ?)', (key, default_value))
     
+    conn.commit()
+
+    # Migrate legacy single-instance configuration into the instance table.
+    cursor.execute("SELECT COUNT(*) FROM tubearchivist_instances")
+    if cursor.fetchone()[0] == 0:
+        cursor.execute("SELECT value FROM config WHERE key = 'tubearchivist_url'")
+        url_row = cursor.fetchone()
+        cursor.execute("SELECT value FROM config WHERE key = 'tubearchivist_host'")
+        host_row = cursor.fetchone()
+        cursor.execute("SELECT value FROM config WHERE key = 'tubearchivist_token'")
+        token_row = cursor.fetchone()
+        url = url_row[0] if url_row else 'http://localhost:8000'
+        host = host_row[0] if host_row else 'localhost'
+        token = token_row[0] if token_row else os.environ.get('TUBEARCHIVIST_TOKEN', '')
+        if token:
+            cursor.execute("""
+                INSERT INTO tubearchivist_instances (name, url, host_header, token, enabled)
+                VALUES ('TubeArchivist', ?, ?, ?, 1)
+            """, (url, host, token))
+
     conn.commit()
     conn.close()
 
@@ -271,52 +311,96 @@ def sync_youtube():
 
 @app.route('/api/sync/tubearchivist', methods=['POST'])
 def sync_tubearchivist():
-    """Sync TubeArchivist channels"""
+    """Sync all enabled TubeArchivist instances and aggregate their channel presence."""
     try:
         from tubearchivist_sync import TubeArchivistSync
-        
-        ta_url = get_config_value('tubearchivist_url', 'http://localhost:8000')
-        ta_token = get_config_value('tubearchivist_token', os.environ.get('TUBEARCHIVIST_TOKEN', ''))
-        ta_host = get_config_value('tubearchivist_host', 'localhost')
-        
-        print(f"TubeArchivist sync starting - URL: {ta_url}")
-        print(f"Host header: {ta_host}")
-        print(f"Token configured: {'Yes' if ta_token else 'No'}")
-        
-        if not ta_token:
-            return jsonify({'error': 'TubeArchivist token not configured. Please set it in Settings.'}), 400
-        
-        sync = TubeArchivistSync(base_url=ta_url, token=ta_token, host_header=ta_host)
-        result = sync.sync_channels()
-        
+
         conn = get_db_connection()
-        conn.execute(
-            "INSERT INTO sync_history (sync_type, success, error_message) VALUES (?, ?, ?)",
-            ('tubearchivist', result['success'], result.get('error'))
-        )
+        instances = conn.execute("""
+            SELECT id, name, url, host_header, token
+            FROM tubearchivist_instances
+            WHERE enabled = 1
+        """).fetchall()
+
+        if not instances:
+            conn.close()
+            return jsonify({'error': 'No TubeArchivist instances configured.'}), 400
+
+        conn.execute("DELETE FROM tubearchivist_channel_presence")
+        conn.execute("UPDATE channels SET is_in_tubearchivist = 0")
         conn.commit()
+
+        total_synced = 0
+        instance_results = []
+
+        for instance in instances:
+            sync = TubeArchivistSync(
+                base_url=instance['url'],
+                token=instance['token'],
+                host_header=instance['host_header'] or instance['name']
+            )
+            try:
+                channels = sync.get_all_channels()
+            except Exception as exc:
+                instance_results.append({'name': instance['name'], 'success': False, 'error': str(exc)})
+                continue
+
+            for channel in channels:
+                channel_id = channel.get('channel_id')
+                if not channel_id:
+                    continue
+                video_count = sync.get_video_count_for_channel(channel_id)
+                conn.execute("""
+                    INSERT OR REPLACE INTO tubearchivist_channel_presence
+                    (instance_id, channel_id, video_count)
+                    VALUES (?, ?, ?)
+                """, (instance['id'], channel_id, video_count))
+
+                existing = conn.execute(
+                    "SELECT id FROM channels WHERE channel_id = ?", (channel_id,)
+                ).fetchone()
+                name = channel.get('channel_name', 'Unknown')
+                if existing:
+                    conn.execute("""
+                        UPDATE channels
+                        SET name = COALESCE(NULLIF(name, ''), ?),
+                            tubearchivist_video_count = ?,
+                            is_in_tubearchivist = 1,
+                            last_updated = CURRENT_TIMESTAMP
+                        WHERE channel_id = ?
+                    """, (name, video_count, channel_id))
+                else:
+                    conn.execute("""
+                        INSERT INTO channels
+                        (channel_id, name, tubearchivist_video_count, is_in_tubearchivist)
+                        VALUES (?, ?, ?, 1)
+                    """, (channel_id, name, video_count))
+
+            conn.execute("""
+                UPDATE tubearchivist_instances
+                SET last_synced = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (instance['id'],))
+            conn.commit()
+
+            total_synced += len(channels)
+            instance_results.append({'name': instance['name'], 'success': True, 'channels_synced': len(channels)})
+
         conn.close()
-        
-        if result['success']:
-            return jsonify({
-                'success': True, 
-                'message': result['message'],
-                'channels_synced': result['channels_synced']
-            })
-        else:
-            return jsonify({'error': result['error']}), 500
-        
+
+        success_count = sum(1 for item in instance_results if item['success'])
+        if success_count == 0:
+            return jsonify({'error': 'All TubeArchivist instances failed.', 'instances': instance_results}), 500
+
+        return jsonify({
+            'success': True,
+            'message': f'Synced {success_count} TubeArchivist instance(s).',
+            'channels_synced': total_synced,
+            'instances': instance_results
+        })
+
     except Exception as e:
         print(f"TubeArchivist sync error: {str(e)}")
-        
-        conn = get_db_connection()
-        conn.execute(
-            "INSERT INTO sync_history (sync_type, success, error_message) VALUES (?, ?, ?)",
-            ('tubearchivist', False, str(e))
-        )
-        conn.commit()
-        conn.close()
-        
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/generate-list', methods=['POST'])
@@ -472,6 +556,72 @@ def settings_page():
     """Settings page"""
     return render_template('settings.html')
 
+@app.route('/api/tubearchivist/instances', methods=['GET'])
+def get_tubearchivist_instances():
+    """Get all TubeArchivist instances"""
+    conn = get_db_connection()
+    rows = conn.execute("""
+        SELECT id, name, url, host_header, enabled, last_synced
+        FROM tubearchivist_instances
+        ORDER BY name
+    """).fetchall()
+    conn.close()
+    return jsonify([dict(row) for row in rows])
+
+@app.route('/api/tubearchivist/instances', methods=['POST'])
+def add_tubearchivist_instance():
+    """Add a new TubeArchivist instance"""
+    data = request.get_json() or {}
+    name = (data.get('name') or '').strip()
+    url = (data.get('url') or '').strip().rstrip('/')
+    token = (data.get('token') or '').strip()
+    host_header = (data.get('host_header') or '').strip()
+    if not name or not url or not token:
+        return jsonify({'error': 'Name, URL, and token are required.'}), 400
+
+    conn = get_db_connection()
+    cursor = conn.execute("""
+        INSERT INTO tubearchivist_instances (name, url, host_header, token, enabled)
+        VALUES (?, ?, ?, ?, 1)
+    """, (name, url, host_header, token))
+    instance_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'id': instance_id})
+
+@app.route('/api/tubearchivist/instances/<int:instance_id>', methods=['PUT', 'DELETE'])
+def update_tubearchivist_instance(instance_id):
+    """Update or delete a TubeArchivist instance"""
+    conn = get_db_connection()
+    if request.method == 'DELETE':
+        conn.execute("DELETE FROM tubearchivist_instances WHERE id = ?", (instance_id,))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True})
+
+    data = request.get_json() or {}
+    existing = conn.execute("SELECT token FROM tubearchivist_instances WHERE id = ?", (instance_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({'error': 'TubeArchivist instance not found.'}), 404
+
+    token = (data.get('token') or '').strip() or existing['token']
+    conn.execute("""
+        UPDATE tubearchivist_instances
+        SET name = ?, url = ?, host_header = ?, token = ?, enabled = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+    """, (
+        (data.get('name') or '').strip(),
+        (data.get('url') or '').strip().rstrip('/'),
+        (data.get('host_header') or '').strip(),
+        token,
+        1 if data.get('enabled', True) else 0,
+        instance_id
+    ))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+    
 if __name__ == '__main__':
     # Create icons directory for storing channel thumbnails
     os.makedirs('static/icons', exist_ok=True)
